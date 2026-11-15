@@ -1,10 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { motion } from 'framer-motion';
 import { Sparkles, ArrowRight, Play, Check, Shield, TrendingUp, Star, FileText } from 'lucide-react';
-import QRCode from 'qrcode';
 import UploadSection from '../components/UploadSection';
 import LiveFlowVisual from '../components/LiveFlowVisual';
-import { getPaymentConfig, getPaymentStatus, submitPayment, downloadPaymentReceipt } from '../services/api';
 
 const TRUST_BADGES = [
   'Apple Vision Inspired',
@@ -16,16 +14,16 @@ const TRUST_BADGES = [
 const FEATURES = [
   { title: 'CSV Analytics', desc: 'Ingest and parse comma-separated text files instantly.' },
   { title: 'Excel Analytics', desc: 'Direct mapping of multi-sheet spreadsheet worksheets.' },
-  { title: 'SQL Analytics', desc: 'Write direct neural-optimized queries to relational databases.' },
-  { title: 'MongoDB Analytics', desc: 'Aggregate, map, and flatten BSON NoSQL documents.' },
-  { title: 'API Analytics', desc: 'Direct REST/GraphQL endpoints sync and payload mapping.' },
+  { title: 'Dataset Analytics', desc: 'Explore schema, distributions, missing values, duplicates, and grouped summaries.' },
+  { title: 'Document Ingestion', desc: 'Process supported PDF files alongside structured datasets.' },
+  { title: 'Dataset Isolation', desc: 'Keep analysis results scoped to the authenticated dataset owner.' },
   { title: 'AI Insights', desc: 'Auto-detect patterns and generate intelligent boardroom summaries.' },
   { title: 'Data Cleaning', desc: 'Isolation forest anomaly quarantine and datetime UTC normalisation.' },
   { title: 'Dashboard Builder', desc: 'Drag-and-drop workspace layout with custom visual panels.' },
   { title: 'Predictive Analytics', desc: 'Prophet regression models, demand forecasts, and risk scores.' },
   { title: 'Report Generation', desc: 'Compile multi-format courtroom summaries and executive stories.' },
   { title: 'Auto Visualization', desc: 'Intelligent rendering picks the ideal charts for your dimensions.' },
-  { title: 'Real-Time Analytics', desc: 'Live WebSocket pipeline streaming at up to 50K events/sec.' },
+  { title: 'Time-Series Analysis', desc: 'Identify date-based trends when the uploaded data supports them.' },
   { title: 'Business Intelligence', desc: 'Fuse multiple sources into unified relational workspaces.' },
   { title: 'Data Storytelling', desc: 'Let AI write textual narrative stories detailing weekly trends.' },
   { title: 'AI Recommendations', desc: 'Autonomous actions for inventory, CAC reduction, or campaigns.' }
@@ -44,103 +42,7 @@ const TESTIMONIALS = [
   { name: 'Elena Rostova', role: 'Chief Architect at CyberPartners', text: 'This platform fits perfectly alongside Snowflake and Databricks. The absolute premium liquid glass UI feels like a true future operating system.', logo: 'SNOW' }
 ];
 
-const PRICING_PLANS = [
-  { name: 'Free Ticker', price: '$0', desc: 'Basic data parsing and insights.', features: ['1 connected database', '10,000 rows limit', 'Basic Core charts', 'Standard chat support'] },
-  { name: 'Pro Terminal', price: '$49', desc: 'Advanced analytics for professionals.', features: ['5 connected databases', '500,000 rows limit', 'All 30 advanced charts', 'AI Predictive forecaster', 'NLI Chat Assistant'] },
-  { name: 'Business Vault', price: '$199', desc: 'Team collaboration and pipelines.', features: ['Unlimited connected databases', '10M rows limit', 'Real-time ingestion pipelines', 'Auto-healing data cleaning', 'Custom report generator'] },
-  { name: 'Enterprise Core', price: 'Custom', desc: 'Decentralized cloud environments.', features: ['Unlimited data throughput', 'Dedicated cluster warehouse', 'SOC-2 Compliance vault', '24/7 dedicated engineering support'] }
-];
-
-export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComplete, onUploadStart, onAdminReview }) {
-  const [paymentPlan, setPaymentPlan] = useState(null);
-  const [paymentState, setPaymentState] = useState(null);
-  const [paymentError, setPaymentError] = useState('');
-  const [paymentReference, setPaymentReference] = useState('');
-  const [merchantUpiId, setMerchantUpiId] = useState('');
-  const [paymentQr, setPaymentQr] = useState('');
-  const [receiptNumber, setReceiptNumber] = useState('');
-
-  useEffect(() => {
-    if (!paymentPlan) return;
-    setPaymentState(null);
-    setPaymentError('');
-    setPaymentReference('');
-    setReceiptNumber('');
-    setPaymentQr('');
-    getPaymentConfig()
-      .then(({ merchant_upi_id: upiId }) => {
-        if (!upiId || paymentPlan.price === 'Custom') {
-        setPaymentQr('/upi-qr.jpg');
-        setPaymentError('Merchant UPI configuration is required for an amount-prefilled QR.');
-        return;
-      }
-        const amount = paymentPlan.price.replace(/[^0-9.]/g, '');
-        const intent = new URLSearchParams({
-          pa: upiId,
-          pn: 'DataLensAI',
-          am: amount,
-          cu: 'INR',
-          tn: `${paymentPlan.name} subscription`
-        });
-        setMerchantUpiId(upiId);
-        QRCode.toDataURL(`upi://pay?${intent.toString()}`, { width: 480, margin: 1 })
-          .then(setPaymentQr)
-          .catch(() => setPaymentError('Unable to generate the payment QR code.'));
-      })
-      .catch((error) => setPaymentError(error.message));
-  }, [paymentPlan]);
-
-  useEffect(() => {
-    if (!paymentReference || paymentState !== 'submitted') return undefined;
-    let active = true;
-    const checkStatus = async () => {
-      try {
-        const result = await getPaymentStatus(paymentReference);
-        if (!active) return;
-        if (result.status === 'PAID') {
-          setReceiptNumber(result.receipt_number);
-          setPaymentState('verified');
-        } else if (result.status === 'REJECTED') {
-          setPaymentState('rejected');
-          setPaymentError('Payment verification failed. No receipt or acknowledgement was generated.');
-        }
-      } catch (error) {
-        if (active) setPaymentError(error.message);
-      }
-    };
-    checkStatus();
-    const timer = window.setInterval(checkStatus, 5000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [paymentReference, paymentState]);
-
-  const handlePaymentSubmit = async () => {
-    setPaymentError('');
-    setPaymentState('submitting');
-    const formData = new FormData();
-    formData.append('plan_name', paymentPlan.name);
-    formData.append('amount', paymentPlan.price);
-    formData.append('billing_duration', 'Monthly');
-    try {
-      const result = await submitPayment(formData);
-      setPaymentReference(result.reference);
-      setPaymentState('submitted');
-    } catch (error) {
-      setPaymentError(error.message);
-      setPaymentState(null);
-    }
-  };
-  const handleReceiptDownload = async () => {
-    const blob = await downloadPaymentReceipt(paymentReference);
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `${receiptNumber}.pdf`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-  };
+export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComplete, onUploadStart }) {
   return (
     <div style={{ width: '100%' }}>
       
@@ -173,11 +75,10 @@ export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComple
         <nav style={{ display: 'flex', gap: '24px', fontSize: '0.82rem', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.05em' }} className="nav-menu">
           <a href="#how-it-works" style={{ color: 'var(--text-secondary)', textDecoration: 'none', transition: 'color 0.15s' }}>Workflow</a>
           <a href="#features" style={{ color: 'var(--text-secondary)', textDecoration: 'none', transition: 'color 0.15s' }}>Capabilities</a>
-          <a href="#pricing" style={{ color: 'var(--text-secondary)', textDecoration: 'none', transition: 'color 0.15s' }}>Terminals</a>
+          <a href="#features" style={{ color: 'var(--text-secondary)', textDecoration: 'none', transition: 'color 0.15s' }}>Capabilities</a>
         </nav>
 
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <button type="button" className="btn-secondary" onClick={onAdminReview} style={{ padding: '9px 12px', fontSize: '0.72rem' }}>Admin Review</button>
           <button onClick={onEnterDemo} className="btn-primary" style={{ padding: '10px 20px', fontSize: '0.8rem', borderRadius: '8px' }}>Access Terminal</button>
         </div>
       </header>
@@ -207,15 +108,15 @@ export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComple
           >
             <div style={{ display: 'inline-flex', alignSelf: 'flex-start', padding: '6px 12px', borderRadius: '20px', background: 'rgba(37, 99, 235, 0.08)', border: '1px solid rgba(37, 99, 235, 0.2)', color: 'var(--primary)', fontSize: '0.75rem', fontWeight: 'bold', letterSpacing: '0.08em', fontFamily: 'var(--font-mono)' }}>
               <Sparkles size={12} style={{ marginRight: '6px' }} />
-              <span>TITANIUM GLASS DATA INTELLIGENCE</span>
+              <span>BUSINESS DATA INTELLIGENCE</span>
             </div>
 
-            <h2 style={{ fontSize: '3rem', fontWeight: '900', lineHeight: '1.15', background: 'linear-gradient(135deg, #111827 30%, #1e40af 70%, #06b6d4 100%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
+            <h2 style={{ fontSize: '3rem', fontWeight: '900', lineHeight: '1.15', color: 'var(--text-primary)' }}>
               Transform Raw Data Into Intelligent Insights
             </h2>
 
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: '1.6', maxWidth: '480px' }}>
-              Upload CSV, Excel, JSON, SQL databases, MongoDB collections, APIs, and cloud datasets. Let AI automatically clean, analyze, visualize, summarize, and predict trends from your data within seconds.
+              Upload CSV, Excel, JSON, or PDF files. DataLensAI profiles the real records, surfaces meaningful patterns, and keeps each analysis tied to its source dataset.
             </p>
 
             <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
@@ -225,7 +126,7 @@ export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComple
               </button>
               <button onClick={onEnterDemo} className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', borderRadius: '8px' }}>
                 <Play size={12} fill="var(--primary)" stroke="none" />
-                <span>Launch Demo Terminal</span>
+                <span>See how it works</span>
               </button>
             </div>
 
@@ -377,55 +278,6 @@ export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComple
         </div>
       </section>
 
-      {paymentPlan && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          style={{ position: 'fixed', inset: 0, zIndex: 200, background: 'rgba(0,0,0,0.65)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}
-          onClick={() => setPaymentPlan(null)}
-        >
-          <div className="glass-card" style={{ maxWidth: '420px', width: '100%', padding: '24px', textAlign: 'center' }} onClick={(event) => event.stopPropagation()}>
-            <h3 style={{ marginBottom: '8px' }}>Pay for {paymentPlan.name}</h3>
-            <p style={{ color: 'var(--text-secondary)', marginBottom: '12px' }}>Amount: <strong>{paymentPlan.price}</strong> per month</p>
-            {paymentQr ? (
-              <img src={paymentQr} alt={`UPI payment QR code for ${paymentPlan.name}`} style={{ width: '240px', height: '240px', objectFit: 'cover', borderRadius: '12px', background: '#fff', padding: '8px' }} />
-            ) : (
-              <div style={{ width: '240px', height: '240px', margin: '0 auto', display: 'grid', placeItems: 'center', borderRadius: '12px', background: '#fff', color: 'var(--text-secondary)', fontSize: '0.8rem', padding: '20px' }}>
-                {paymentError || 'Loading payment QR…'}
-              </div>
-            )}
-            <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', lineHeight: 1.5, marginTop: '12px' }}>
-              Scan with Google Pay, PhonePe, Paytm, or another UPI app. The selected plan amount is prefilled.
-              Payment remains <strong>pending</strong> until it is verified by the merchant.
-            </p>
-            {merchantUpiId && <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Merchant UPI: {merchantUpiId}</p>}
-            {paymentState === 'verified' ? (
-              <div style={{ marginTop: '16px', textAlign: 'left' }}>
-                <p style={{ color: 'var(--neon-green)', fontWeight: 'bold' }}>Payment verified successfully. Your acknowledgement is ready.</p>
-                <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', margin: '8px 0' }}>Receipt number: {receiptNumber}</p>
-                <button type="button" className="btn-primary" onClick={handleReceiptDownload}>Download acknowledgement</button>
-              </div>
-            ) : paymentState === 'rejected' ? (
-              <div style={{ marginTop: '16px', textAlign: 'left' }}>
-                <p style={{ color: 'var(--neon-red)', fontWeight: 'bold' }}>{paymentError}</p>
-              </div>
-            ) : paymentState === 'submitted' ? (
-              <div style={{ marginTop: '16px', textAlign: 'left' }}>
-                <p style={{ color: 'var(--neon-gold)', fontWeight: 'bold' }}>Payment submitted. Verification is pending.</p>
-                <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', margin: '8px 0' }}>Submission reference: {paymentReference}</p>
-              </div>
-            ) : (
-              <div style={{ display: 'grid', gap: '8px', textAlign: 'left', marginTop: '12px' }}>
-                <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>After completing payment in your UPI app, return here and submit this payment acknowledgement.</p>
-                {paymentError && <p style={{ color: 'var(--neon-red)', fontSize: '0.78rem' }}>{paymentError}</p>}
-                <button type="button" className="btn-primary" disabled={paymentState === 'submitting'} onClick={handlePaymentSubmit}>{paymentState === 'submitting' ? 'Submitting…' : 'I Have Completed Payment'}</button>
-              </div>
-            )}
-            <button type="button" className="btn-secondary" onClick={() => setPaymentPlan(null)} style={{ marginTop: '10px' }}>Close</button>
-          </div>
-        </div>
-      )}
-
       {/* Live Pipeline Flow */}
       <section style={{ padding: '60px 0' }}>
         <div className="landing-container">
@@ -491,60 +343,6 @@ export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComple
         </div>
       </section>
 
-      {/* Pricing Terminals */}
-      <section id="pricing" style={{ padding: '80px 0', background: 'rgba(255, 255, 255, 0.02)', borderTop: '1px solid var(--border-glow)' }}>
-        <div className="landing-container">
-          <div style={{ textAlign: 'center', marginBottom: '50px' }}>
-            <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--neon-gold)', fontFamily: 'var(--font-mono)', fontWeight: 'bold' }}>
-              Terminal Licencing
-            </span>
-            <h3 style={{ fontSize: '2rem', fontWeight: 'bold' }}>Simple Enterprise Subscriptions</h3>
-          </div>
-
-          <div className="grid-cols-4" style={{ gap: '16px', width: '100%' }}>
-            {PRICING_PLANS.map((plan, idx) => (
-              <div 
-                key={idx} 
-                className="glass-card" 
-                style={{ 
-                  padding: '28px 20px', 
-                  borderRadius: '16px', 
-                  display: 'flex', 
-                  flexDirection: 'column', 
-                  gap: '14px',
-                  background: plan.name.includes('Business') ? 'rgba(91, 127, 255, 0.08)' : 'var(--bg-card)',
-                  borderColor: plan.name.includes('Business') ? 'var(--neon-cyan)' : 'var(--border-glow)'
-                }}
-              >
-                <div style={{ fontSize: '0.85rem', fontWeight: 'bold', textTransform: 'uppercase', color: plan.name.includes('Business') ? 'var(--neon-cyan)' : 'var(--text-secondary)' }}>{plan.name}</div>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: '3px' }}>
-                  <span style={{ fontSize: '2rem', fontWeight: 'bold', fontFamily: 'var(--font-mono)' }}>{plan.price}</span>
-                  {plan.price !== 'Custom' && <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>/mo</span>}
-                </div>
-                <p style={{ color: 'var(--text-secondary)', fontSize: '0.78rem' }}>{plan.desc}</p>
-                
-                <button 
-                  onClick={() => plan.price === '$0' ? onEnterDemo() : setPaymentPlan(plan)}
-                  className={plan.name.includes('Business') ? 'btn-primary' : 'btn-secondary'}
-                  style={{ width: '100%', padding: '10px', fontSize: '0.8rem', borderRadius: '8px', cursor: 'pointer' }}
-                >
-                  Get License
-                </button>
-
-                <ul style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '8px', fontSize: '0.75rem', color: 'var(--text-secondary)', listStyle: 'none' }}>
-                  {plan.features.map((feat, i) => (
-                    <li key={i} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <Check size={10} className="glow-cyan" />
-                      <span>{feat}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
       {/* Footer */}
       <footer style={{ padding: '60px 0 30px 0', borderTop: '1px solid var(--border-glow)', background: 'transparent' }}>
         <div className="landing-container" style={{ display: 'grid', gridTemplateColumns: '2fr repeat(4, 1fr)', gap: '30px', width: '100%', textAlign: 'left', marginBottom: '30px' }}>
@@ -559,7 +357,6 @@ export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComple
               <span style={{ fontSize: '0.78rem', fontWeight: 'bold', textTransform: 'uppercase', color: 'var(--text-primary)' }}>{colTitle}</span>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.75rem' }}>
                 <a href="#how-it-works" style={{ color: 'var(--text-secondary)', textDecoration: 'none' }}>Features</a>
-                <a href="#pricing" style={{ color: 'var(--text-secondary)', textDecoration: 'none' }}>Pricing</a>
                 <a href="#features" style={{ color: 'var(--text-secondary)', textDecoration: 'none' }}>API Terminals</a>
               </div>
             </div>
@@ -567,8 +364,8 @@ export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComple
         </div>
 
         <div className="landing-container" style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-glow)', paddingTop: '16px', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-          <span>© 2026 DataLensAI Inc. All rights reserved.</span>
-          <span>SOC-2 Type II Vault // HIPAA Compliant // FIPS 140-2</span>
+          <span>© 2026 DataLensAI — Owned by Piyush Agar</span>
+          <span>Secure local analytics workspace</span>
         </div>
       </footer>
 

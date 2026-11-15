@@ -30,6 +30,8 @@ class DatasetProfile(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     insights: list[dict[str, Any]] = Field(default_factory=list)
     business_metrics: dict[str, Any] = Field(default_factory=dict)
+    analysis_credits_remaining: int | None = None
+    plan_name: str | None = None
 
 
 class ChatRequest(BaseModel):

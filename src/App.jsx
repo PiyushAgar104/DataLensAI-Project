@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LogOut, Cpu } from 'lucide-react';
-import NeuralBackground from './components/NeuralBackground';
-import MouseGlow from './components/MouseGlow';
+import { LogOut, Cpu, LayoutDashboard, UploadCloud, UserRound, X, Sparkles } from 'lucide-react';
 import LandingPage from './sections/LandingPage';
 import PowerBiDashboard from './dashboard/PowerBiDashboard';
-import AdminPayments from './components/AdminPayments';
+import AuthScreen from './components/AuthScreen';
+import SubscriptionPanel from './components/SubscriptionPanel';
+import { getAccountSummary } from './services/api';
+import { AuthProvider, useAuth } from './context/AuthContext';
 
 function normalizeProfile(profile) {
   const numericColumns = profile.columns.filter((column) => column.type === 'numeric');
@@ -58,23 +59,28 @@ function normalizeProfile(profile) {
   };
 }
 
-export default function App() {
+function AppContent() {
+  const { user, loading, logout } = useAuth();
   const [view, setView] = useState('landing'); 
   const [dataProfile, setDataProfile] = useState(null);
-  const [theme, setTheme] = useState(() => localStorage.getItem('datalensai-theme') || 'current');
-  const changeTheme = (nextTheme) => {
-    setTheme(nextTheme);
-    localStorage.setItem('datalensai-theme', nextTheme);
-  };
+  const [showProfile, setShowProfile] = useState(false);
+  const [showPlans, setShowPlans] = useState(false);
+  const [account, setAccount] = useState(user);
+
+  useEffect(() => {
+    if (!user) return;
+    setAccount(user);
+    getAccountSummary().then(setAccount).catch(() => setAccount(user));
+  }, [user]);
+
+  if (loading) {
+    return <div className="auth-loading">Restoring secure session…</div>;
+  }
+  if (!user) return <AuthScreen />;
 
   return (
-    <div data-theme={theme} style={{ position: 'relative', minHeight: '100vh', width: '100%', backgroundColor: 'transparent' }}>
+    <div className="app-root">
       
-      {/* Background Systems */}
-      <div className="animated-grid-bg" />
-      <NeuralBackground />
-      <MouseGlow />
-
       <AnimatePresence mode="wait">
         {view === 'landing' ? (
           <motion.div
@@ -85,7 +91,6 @@ export default function App() {
             transition={{ duration: 0.3 }}
           >
             <LandingPage 
-              onAdminReview={() => setView('admin')}
               onEnterDemo={() => {
                 document.querySelector('section:nth-of-type(2)')?.scrollIntoView({ behavior: 'smooth' });
               }}
@@ -95,6 +100,8 @@ export default function App() {
               onUploadComplete={(profile) => {
                 if (profile?.dataset_id) {
                   setDataProfile(normalizeProfile(profile));
+                  setAccount((current) => ({ ...current, analysis_credits_remaining: profile.analysis_credits_remaining, plan_name: profile.plan_name }));
+                  setShowPlans(false);
                   setView('dashboard');
                 }
               }}
@@ -106,8 +113,6 @@ export default function App() {
               }}
             />
           </motion.div>
-        ) : view === 'admin' ? (
-          <AdminPayments onBack={() => setView('landing')} />
         ) : (
           <motion.div
             key="dashboard"
@@ -115,11 +120,21 @@ export default function App() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.3 }}
-            style={{ padding: '20px', maxWidth: '1240px', margin: '0 auto', width: '100%', minHeight: '100vh', display: 'flex', flexDirection: 'column', gap: '16px' }}
+            className="workspace-shell"
           >
+            <aside className="app-sidebar">
+              <div className="app-sidebar-brand"><span className="brand-mark">D</span><span>DataLensAI</span></div>
+              <button type="button" className={view === 'dashboard' ? 'sidebar-link active' : 'sidebar-link'} onClick={() => setView('dashboard')}><LayoutDashboard size={16} /> Dashboard</button>
+              <button type="button" className="sidebar-link" onClick={() => { setDataProfile(null); setView('landing'); }}><UploadCloud size={16} /> Upload data</button>
+              <button type="button" className="sidebar-link" onClick={() => setShowProfile(true)}><UserRound size={16} /> Profile & preferences</button>
+              <button type="button" className="sidebar-link" onClick={() => setShowPlans(true)}><Sparkles size={16} /> Plans & access <span className="sidebar-badge">{account?.analysis_credits_remaining ?? '—'}</span></button>
+              <div className="sidebar-spacer" />
+              <button type="button" className="sidebar-link" onClick={async () => { await logout(); setView('landing'); }}><LogOut size={16} /> Sign out</button>
+            </aside>
+
             {/* Header */}
             <header 
-              className="glass-card" 
+              className="workspace-header"
               style={{ 
                 display: 'flex', 
                 justifyContent: 'space-between', 
@@ -132,46 +147,22 @@ export default function App() {
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{ padding: '8px', borderRadius: '8px', background: 'rgba(91, 127, 255, 0.15)', color: 'var(--neon-cyan)' }}>
+                <div style={{ padding: '8px', borderRadius: '8px', background: 'var(--accent-soft)', color: 'var(--accent)' }}>
                   <Cpu size={18} className="glow-cyan" />
                 </div>
                 <div>
-                  <h1 style={{ fontSize: '1rem', fontWeight: 'bold', letterSpacing: '0.05em', fontFamily: 'var(--font-mono)', color: 'var(--text-primary)' }}>DATALENSAI SMART AI HUB</h1>
-                  <span style={{ fontSize: '0.68rem', color: 'var(--text-secondary)' }}>Automated Power BI Dashboard Generator v3.0</span>
+                  <h1 style={{ fontSize: '1rem', fontWeight: 'bold', color: 'var(--text-primary)' }}>Analytics workspace</h1>
+                  <span style={{ fontSize: '0.68rem', color: 'var(--text-secondary)' }}>{user.full_name || user.email}</span>
                 </div>
               </div>
-
-              <button 
-                onClick={() => setView('landing')} 
-                className="btn-secondary" 
-                style={{ 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  gap: '6px', 
-                  padding: '8px 16px', 
-                  fontSize: '0.78rem',
-                  borderRadius: '6px'
-                }}
-              >
-                <LogOut size={12} />
-                <span>Exit Terminal</span>
-              </button>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
-                Theme
-                <select className="glass-input" value={theme} onChange={(event) => changeTheme(event.target.value)} style={{ padding: '6px 8px', fontSize: '0.72rem' }}>
-                  <option value="current">Current Theme</option>
-                  <option value="classic-light">Classic Light</option>
-                  <option value="dark-professional">Dark Professional</option>
-                  <option value="minimal-white">Minimal White</option>
-                  <option value="modern-blue">Modern Blue</option>
-                </select>
-                <button type="button" className="btn-secondary" onClick={() => changeTheme('current')} style={{ padding: '6px 8px', fontSize: '0.68rem' }}>Reset</button>
-              </label>
+              <span className="light-mode-badge">Light workspace</span>
             </header>
 
             {/* Content Sheets */}
             <div style={{ flex: 1, minHeight: '60vh' }}>
-              {dataProfile ? (
+              {showPlans ? (
+                <SubscriptionPanel account={account} onClose={() => setShowPlans(false)} onUpdated={() => getAccountSummary().then(setAccount).catch(() => {})} />
+              ) : dataProfile ? (
                 <PowerBiDashboard key={dataProfile.dataset_id} dataProfile={dataProfile} onReset={() => {
                   setDataProfile(null);
                   setView('landing');
@@ -183,9 +174,34 @@ export default function App() {
               )}
             </div>
 
+            {showProfile && (
+              <div className="profile-panel">
+                <div className="profile-panel-header"><div><p className="eyebrow">Account</p><h2>Profile & preferences</h2></div><button type="button" className="icon-button" onClick={() => setShowProfile(false)} aria-label="Close profile"><X size={18} /></button></div>
+                <div className="profile-grid">
+                  <div><span className="profile-label">Name</span><strong>{account?.full_name || 'Not provided'}</strong></div>
+                  <div><span className="profile-label">Email</span><strong>{account?.email}</strong></div>
+                  <div><span className="profile-label">Authentication</span><strong>{account?.auth_provider === 'password' ? 'Email & password' : account?.auth_provider}</strong></div>
+                  <div><span className="profile-label">Account created</span><strong>{account?.created_at ? new Date(account.created_at).toLocaleDateString() : 'Unavailable'}</strong></div>
+                  <div><span className="profile-label">Current plan</span><strong>{account?.plan_name || 'FREE'}</strong></div>
+                  <div><span className="profile-label">Analyses remaining</span><strong>{account?.analysis_credits_remaining ?? 'Unavailable'}</strong></div>
+                </div>
+                <p className="profile-note">Appearance is intentionally light-only for a calm, readable analytics workspace. Sensitive credentials and session tokens are never displayed.</p>
+              </div>
+            )}
+
+            <footer className="app-footer">© 2026 DataLensAI — Owned by Piyush Agar</footer>
+
           </motion.div>
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
   );
 }

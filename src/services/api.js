@@ -1,4 +1,7 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL
+  || (import.meta.env.DEV ? 'http://localhost:8000' : '/api')
+).replace(/\/$/, '');
 
 async function request(path, options = {}) {
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -15,6 +18,56 @@ async function request(path, options = {}) {
     throw new Error(payload.detail || `Request failed with status ${response.status}`);
   }
   return payload;
+}
+
+export function getCurrentUser() {
+  return request('/api/auth/me');
+}
+
+export function getAccountSummary() {
+  return request('/api/account/summary');
+}
+
+export function requestUpgrade(planName) {
+  const formData = new FormData();
+  formData.append('plan_name', planName);
+  return request('/api/account/upgrade-requests', { method: 'POST', body: formData });
+}
+
+export function registerUser(fullName, email, password) {
+  const formData = new FormData();
+  formData.append('full_name', fullName);
+  formData.append('email', email);
+  formData.append('password', password);
+  return request('/api/auth/register', { method: 'POST', body: formData });
+}
+
+export function loginUser(email, password) {
+  const formData = new FormData();
+  formData.append('email', email);
+  formData.append('password', password);
+  return request('/api/auth/login', { method: 'POST', body: formData });
+}
+
+export function logoutUser() {
+  return request('/api/auth/logout', { method: 'POST' });
+}
+
+export function requestPasswordReset(email) {
+  const formData = new FormData();
+  formData.append('email', email);
+  return request('/api/auth/forgot-password', { method: 'POST', body: formData });
+}
+
+export function resetPassword(token, password) {
+  const formData = new FormData();
+  formData.append('token', token);
+  formData.append('password', password);
+  return request('/api/auth/reset-password', { method: 'POST', body: formData });
+}
+
+export function startGoogleLogin() {
+  window.location.assign(`${API_BASE_URL}/api/auth/google/start`);
 }
 
 export function uploadDataset(files, signal) {

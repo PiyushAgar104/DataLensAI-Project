@@ -75,8 +75,8 @@ export default function DataChat({ datasetId }) {
           <Sparkles size={16} className="glow-cyan" />
         </div>
         <div>
-          <h3 style={{ fontSize: '0.95rem', fontWeight: 'bold' }}>Natural Language Copilot</h3>
-          <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Terminal Agent v2.4</span>
+          <h3 style={{ fontSize: '0.95rem', fontWeight: 'bold' }}>LensIQ — AI Data Analyst</h3>
+          <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Dataset-grounded analysis</span>
         </div>
       </div>
 
@@ -180,7 +180,7 @@ export default function DataChat({ datasetId }) {
           type="text" 
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
-          placeholder="Ask DataLensAI Copilot e.g. 'Why did sales drop?'..." 
+          placeholder="Ask LensIQ e.g. 'Why did sales drop?'..."
           className="glass-input"
           style={{ flex: 1, padding: '8px 12px', fontSize: '0.82rem' }}
         />

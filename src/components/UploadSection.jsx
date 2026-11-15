@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Upload, Database, Cloud, FileText, CheckCircle2, Play, Sparkles } from 'lucide-react';
+import { Upload, FileText, CheckCircle2, Play, Sparkles } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { uploadDataset } from '../services/api';
 
@@ -281,6 +281,7 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
   const [selectedSource, setSelectedSource] = useState('CSV');
   const [fileDetails, setFileDetails] = useState(null);
   const [activeProfile, setActiveProfile] = useState(null);
+  const [uploadError, setUploadError] = useState('');
   const fileInputRef = useRef(null);
   const uploadSequence = useRef(0);
   const uploadController = useRef(null);
@@ -290,11 +291,7 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
     { name: 'CSV', icon: FileText },
     { name: 'Excel', icon: FileText },
     { name: 'JSON', icon: FileText },
-    { name: 'MySQL', icon: Database },
-    { name: 'PostgreSQL', icon: Database },
-    { name: 'MongoDB', icon: Database },
-    { name: 'AWS S3', icon: Cloud },
-    { name: 'APIs', icon: Cloud }
+    { name: 'PDF', icon: FileText },
   ];
 
   const handleDrag = (e) => {
@@ -318,6 +315,7 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
     uploadController.current?.abort();
     window.clearTimeout(transitionTimer.current);
     uploadController.current = new AbortController();
+    setUploadError('');
     onUploadStart?.();
     setActiveProfile(null);
     setFileDetails(null);
@@ -349,7 +347,7 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
     } catch (error) {
       if (sequence !== uploadSequence.current || error.name === 'AbortError') return;
       setUploadState('idle');
-      window.alert(error.message);
+      setUploadError(error.message || 'Upload failed. Please try again.');
     }
   };
 
@@ -374,11 +372,10 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
   };
 
   const triggerUploadClick = () => {
-    fileInputRef.current.click();
-  };
-
-  const loadDemoFile = () => {
-    window.alert('Demo data is disabled. Upload a real dataset to generate analytics.');
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+      fileInputRef.current.click();
+    }
   };
 
   return (
@@ -459,6 +456,11 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '20px', maxWidth: '400px', margin: '0 auto 20px auto' }}>
               Drop local files or select {selectedSource} integration channels. Data is SOC-2 encrypted.
             </p>
+            {uploadError && (
+              <p role="alert" style={{ color: 'var(--neon-red)', fontSize: '0.82rem', margin: '0 auto 16px', maxWidth: '520px' }}>
+                {uploadError}
+              </p>
+            )}
 
             <div style={{ display: 'flex', justifyContent: 'center', gap: '10px' }}>
               <button 
@@ -468,15 +470,6 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
                 style={{ padding: '8px 16px', fontSize: '0.82rem', borderRadius: '8px' }}
               >
                 Select Files
-              </button>
-              <button 
-                type="button" 
-                className="btn-secondary" 
-                onClick={(e) => { e.stopPropagation(); loadDemoFile(); }}
-                style={{ padding: '8px 16px', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '6px', borderRadius: '8px' }}
-              >
-                <Sparkles size={12} className="glow-violet" />
-                <span>Load Trading Mock</span>
               </button>
             </div>
           </motion.div>

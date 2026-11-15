@@ -9,6 +9,11 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 backend/data/*.sqlite3
+backend/data/*.db
+backend/data/datasets/
 backend/data/payment_screenshots/
 *.log
 *.tmp
+.idea/
+ai-mydata-visual.zip
+

@@ -10,11 +10,17 @@ import pandas as pd
 ALLOWED_EXTENSIONS = {".csv", ".xlsx", ".xls", ".json", ".pdf"}
 
 
+class OptionalDependencyError(RuntimeError):
+    pass
+
+
 def _read_pdf(data: bytes) -> pd.DataFrame:
     try:
         import pdfplumber
     except ImportError as exc:
-        raise ValueError("PDF support requires the optional pdfplumber dependency.") from exc
+        raise OptionalDependencyError(
+            "PDF support is unavailable in this deployment because the optional pdfplumber dependency is not installed."
+        ) from exc
 
     rows: list[list[Any]] = []
     with pdfplumber.open(io.BytesIO(data)) as pdf:

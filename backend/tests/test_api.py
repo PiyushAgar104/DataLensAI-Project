@@ -1,3 +1,4 @@
+import builtins
 from io import BytesIO
 import uuid
 
@@ -272,3 +273,58 @@ def test_removed_account_and_history_routes_are_not_exposed():
     assert client.get("/api/account/summary").status_code == 404
     assert client.get("/api/datasets").status_code == 404
     assert client.get("/api/datasets/any-dataset").status_code == 404
+
+
+def test_optional_pdf_dependency_returns_service_unavailable(monkeypatch):
+    original_import = builtins.__import__
+
+    def without_pdfplumber(name, *args, **kwargs):
+        if name == "pdfplumber":
+            raise ModuleNotFoundError("No module named 'pdfplumber'", name="pdfplumber")
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", without_pdfplumber)
+    response = client.post(
+        "/api/datasets/upload",
+        files={"file": ("table.pdf", b"%PDF-1.7", "application/pdf")},
+    )
+
+    assert response.status_code == 503
+    assert "optional pdfplumber dependency" in response.json()["detail"]
+
+
+def test_optional_automl_dependency_returns_service_unavailable(monkeypatch):
+    uploaded = upload("ml.csv", b"feature,target\n1,10\n2,20\n")
+    dataset_id = uploaded.json()["dataset_id"]
+    original_import = builtins.__import__
+
+    def without_sklearn(name, *args, **kwargs):
+        if name == "sklearn" or name.startswith("sklearn."):
+            raise ModuleNotFoundError("No module named 'sklearn'", name="sklearn")
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", without_sklearn)
+    response = client.post(
+        f"/api/datasets/{dataset_id}/automl",
+        json={"task": "regression", "target_column": "target"},
+    )
+
+    assert response.status_code == 503
+    assert "optional scikit-learn dependency" in response.json()["detail"]
+
+
+def test_automl_remains_available_with_optional_dependencies_installed():
+    pytest.importorskip("sklearn")
+    rows = "\n".join(f"{value},{value * 3 + 2}" for value in range(1, 21))
+    uploaded = upload("ml.csv", f"feature,target\n{rows}\n".encode())
+    dataset_id = uploaded.json()["dataset_id"]
+
+    response = client.post(
+        f"/api/datasets/{dataset_id}/automl",
+        json={"task": "regression", "target_column": "target"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["rows_train"] == 16
+    assert response.json()["rows_test"] == 4
+    assert "rmse" in response.json()["metrics"]

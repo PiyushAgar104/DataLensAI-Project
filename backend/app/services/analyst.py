@@ -6,7 +6,6 @@ from typing import Any
 import pandas as pd
 
 from app.services.analytics import dataset_metrics
-from app.services.forecasting import forecast
 
 
 _METRIC_WORDS = {
@@ -195,6 +194,8 @@ def answer_question(frame: pd.DataFrame, question: str, history: list[dict[str, 
         if not dates or not metric:
             return {"answer": "Forecasting needs a usable date column and a numeric measure in the uploaded data.", "evidence": evidence}
         try:
+            from app.services.forecasting import forecast
+
             result = forecast(frame, dates[0], metric, 3 if "quarter" in text else 6)
         except ValueError as exc:
             return {"answer": str(exc), "evidence": evidence}

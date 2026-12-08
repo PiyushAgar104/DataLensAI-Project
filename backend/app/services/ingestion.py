@@ -36,10 +36,16 @@ def read_dataset(filename: str, data: bytes) -> dict[str, pd.DataFrame]:
 
     if extension == ".csv":
         try:
-            return {"default": pd.read_csv(io.BytesIO(data), sep=None, engine="python")}
+            return {"default": pd.read_csv(io.BytesIO(data), sep=None, engine="python", encoding="utf-8-sig")}
         except Exception as exc:
             raise ValueError(f"Unable to parse CSV: {exc}") from exc
     if extension in {".xlsx", ".xls"}:
+        is_xlsx = data.startswith(b"PK\x03\x04")
+        is_xls = data.startswith(bytes.fromhex("D0CF11E0A1B11AE1"))
+        if extension == ".xlsx" and not is_xlsx:
+            raise ValueError("The file extension is XLSX, but the file contents are not a valid XLSX workbook.")
+        if extension == ".xls" and not is_xls:
+            raise ValueError("The file extension is XLS, but the file contents are not a valid XLS workbook.")
         try:
             sheets = pd.read_excel(io.BytesIO(data), sheet_name=None)
             return {str(name): frame for name, frame in sheets.items()}
@@ -54,4 +60,6 @@ def read_dataset(filename: str, data: bytes) -> dict[str, pd.DataFrame]:
             return {"default": frame}
         except Exception as exc:
             raise ValueError(f"Unable to parse JSON: {exc}") from exc
+    if not data.startswith(b"%PDF-"):
+        raise ValueError("The file extension is PDF, but the file contents are not a valid PDF.")
     return {"default": _read_pdf(data)}

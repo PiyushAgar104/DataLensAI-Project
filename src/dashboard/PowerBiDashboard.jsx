@@ -1,17 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Sparkles, FileText, BarChart3, LineChart, PieChart, MapPin, 
   TrendingUp, HelpCircle, Layers, Database, UserCheck, Settings,
   Cpu, RotateCw, Network, HelpCircle as HelpIcon, ChevronRight
 } from 'lucide-react';
-import KpiGrid from './KpiGrid';
 import AiNarrator from './AiNarrator';
-import PredictivePanel from './PredictivePanel';
-import SpatialTwinZone from './SpatialTwinZone';
-import VisualizationZone from './VisualizationZone';
-import RealTimeMonitoring from './RealTimeMonitoring';
 import DataChat from '../components/DataChat';
+import { forecastDataset, profileDataset } from '../services/api';
 
 export const getDynamicCategories = (fileName = '') => {
   return [];
@@ -21,72 +17,159 @@ export const getDynamicQa = (fileName = '', topCatName = '', topCatVal = '') => 
   return [];
 };
 
-export default function PowerBiDashboard({ dataProfile, onReset }) {
+export default function PowerBiDashboard({ dataProfile, onReset, onProfileChange }) {
   const cats = dataProfile?.categoriesDistribution || [];
   const topCat = cats[0] || { label: 'No categorical field', value: 'Unavailable' };
   const groupedInsights = dataProfile?.groupedInsights || [];
   const primaryGroups = groupedInsights
     .filter((item) => item.numericColumn === dataProfile?.primaryNumericColumn && item.column === dataProfile?.primaryCategoryColumn)
     .sort((a, b) => Number(b.total || 0) - Number(a.total || 0));
+  const regionalGroups = groupedInsights
+    .filter((item) => item.numericColumn === dataProfile?.primaryNumericColumn && /region|country|state|city|territory|area/i.test(item.column))
+    .sort((a, b) => Number(b.total || 0) - Number(a.total || 0));
+  const regionColumn = dataProfile?.columns.find((column) => /region|country|state|city|territory/i.test(column.name))?.name;
+  const revenueColumn = dataProfile?.businessMetrics?.revenue_column;
+  const profitColumn = dataProfile?.businessMetrics?.profit_column;
+  const regionalRevenueGroups = groupedInsights
+    .filter((item) => item.column === regionColumn && item.numericColumn === revenueColumn)
+    .sort((a, b) => Number(b.total || 0) - Number(a.total || 0));
+  const regionalProfitGroups = groupedInsights
+    .filter((item) => item.column === regionColumn && item.numericColumn === profitColumn)
+    .sort((a, b) => Number(b.total || 0) - Number(a.total || 0));
   const timeSeries = dataProfile?.time_series || [];
   const insights = dataProfile?.insights || [];
+  const visualizations = dataProfile?.visualizations || {};
+  const histogramColumn = dataProfile?.primaryNumericColumn || Object.keys(visualizations.histograms || {})[0];
+  const histogramBins = visualizations.histograms?.[histogramColumn] || [];
+  const scatter = visualizations.scatter || {};
+  const stacked = visualizations.stacked || {};
+  const stackedItems = stacked.items || [];
+  const stackedRegions = [...new Set(stackedItems.map((item) => item.region))].slice(0, 6);
+  const stackedCategories = [...new Set(stackedItems.map((item) => item.category))].slice(0, 5);
+  const stackedTotals = stackedRegions.map((region) => stackedItems
+    .filter((item) => item.region === region)
+    .reduce((sum, item) => sum + Number(item.value || 0), 0));
+  const maxStackedTotal = Math.max(...stackedTotals, 1);
+  const maxRegionalRevenue = Math.max(...regionalRevenueGroups.map((item) => Math.abs(Number(item.total) || 0)), 1);
+  const maxRegionalProfit = Math.max(...regionalProfitGroups.map((item) => Math.abs(Number(item.total) || 0)), 1);
+  const correlationColumns = Object.keys(dataProfile?.correlation || {}).slice(0, 5);
+  const timeValues = timeSeries.map((point) => Number(point.value)).filter(Number.isFinite);
+  const timeMin = timeValues.length ? Math.min(...timeValues) : 0;
+  const timeMax = timeValues.length ? Math.max(...timeValues) : 1;
+  const timeRange = timeMax - timeMin || 1;
+  const trendPoints = timeSeries.map((point, index) => {
+    const x = 10 + (index / Math.max(timeSeries.length - 1, 1)) * 180;
+    const y = 55 - ((Number(point.value) - timeMin) / timeRange) * 50;
+    return `${x},${y}`;
+  }).join(' ');
 
   const getPieChartData = () => {
     if (!cats || cats.length === 0) return [];
-    if (cats.length <= 5) {
-      return cats;
-    }
-    const top4 = cats.slice(0, 4);
-    const remaining = cats.slice(4);
-    const remainingPct = remaining.reduce((sum, item) => sum + (item.pct || 0), 0);
-    if (remainingPct > 0) {
-      return [
-        ...top4,
-        {
-          label: 'Others',
-          value: `${remainingPct}%`,
+    const topCategories = cats.slice(0, 4);
+    const remainingPct = Math.max(0, 100 - topCategories.reduce((sum, item) => sum + (Number(item.pct) || 0), 0));
+    return remainingPct > 0.01
+      ? [...topCategories, {
+          label: 'Other categories / missing',
+          value: `${remainingPct.toFixed(2)}%`,
           pct: remainingPct,
-          color: '#6B7280'
-        }
-      ];
-    }
-    return top4;
+          color: '#6B7280',
+        }]
+      : topCategories;
   };
 
   const pieData = getPieChartData();
 
   const [activePage, setActivePage] = useState(1);
-  const [hoveredData, setHoveredData] = useState(null);
-  const [marketingMultiplier, setMarketingMultiplier] = useState(1.0);
-  const [aiOptimized, setAiOptimized] = useState(true);
-  const [twinTemp, setTwinTemp] = useState(48);
-  const [activeNode, setActiveNode] = useState(null);
-  const [rotationAngle, setRotationAngle] = useState(0);
+  const [shareChartType, setShareChartType] = useState('donut');
+  const [trendChartType, setTrendChartType] = useState('line');
   const [insightFilter, setInsightFilter] = useState('All');
   const [insightSearch, setInsightSearch] = useState('');
+  const [filterChoices] = useState(() => dataProfile?.filter_options || {});
+  const [draftFilters, setDraftFilters] = useState({});
+  const [activeFilters, setActiveFilters] = useState({});
+  const [filterLoading, setFilterLoading] = useState(false);
+  const [filterError, setFilterError] = useState('');
+  const dateColumns = dataProfile?.columns.filter((column) => column.type === 'datetime') || [];
+  const dateFilterColumn = dateColumns.find((column) => /date|time/i.test(column.name))?.name || dateColumns[0]?.name;
+  const filterColumns = [
+    { label: 'Region', column: dataProfile?.columns.find((column) => /region|country|state|city|territory/i.test(column.name))?.name },
+    { label: 'Category', column: dataProfile?.columns.find((column) => /categor|department/i.test(column.name))?.name },
+    { label: 'Product', column: dataProfile?.columns.find((column) => /product|item|sku/i.test(column.name))?.name },
+  ].filter((filter, index, list) => filter.column && list.findIndex((item) => item.column === filter.column) === index);
+  const numericColumns = dataProfile?.columns.filter((column) =>
+    column.type === 'numeric' && !/(?:^|[^a-z0-9])(?:id|key|identifier|index|row number)(?:$|[^a-z0-9])/i.test(column.name)
+  ) || [];
+  const [forecastDateColumn, setForecastDateColumn] = useState(() => dateColumns[0]?.name || '');
+  const [forecastTargetColumn, setForecastTargetColumn] = useState(() => dataProfile?.primaryNumericColumn || numericColumns[0]?.name || '');
+  const [forecastPeriods, setForecastPeriods] = useState(3);
+  const [forecastResult, setForecastResult] = useState(null);
+  const [forecastError, setForecastError] = useState('');
+  const [forecastLoading, setForecastLoading] = useState(false);
 
-  // Auto rotate clusters
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setRotationAngle(prev => (prev + 0.5) % 360);
-    }, 50);
-    return () => clearInterval(timer);
-  }, []);
-
-  const project3D = (x, y, z) => {
-    const rad = (rotationAngle * Math.PI) / 180;
-    const rotX = x * Math.cos(rad) - z * Math.sin(rad);
-    const rotZ = x * Math.sin(rad) + z * Math.cos(rad);
-    const perspective = 300;
-    const scale = perspective / (perspective + rotZ);
-    return { x: 200 + rotX * scale, y: 100 + y * scale, depth: rotZ };
+  const updateDraftFilter = (column, value) => {
+    setDraftFilters((current) => ({ ...current, [column]: value }));
   };
 
-  const clusterPoints = [
-    ...Array.from({ length: 12 }, (_, i) => ({ x: Math.sin(i)*25, y: Math.cos(i)*25, z: (i%3-1)*15, color: 'var(--neon-cyan)' })),
-    ...Array.from({ length: 12 }, (_, i) => ({ x: 80 + Math.sin(i)*20, y: 30 + Math.cos(i)*20, z: -40 + (i%3-1)*10, color: 'var(--neon-gold)' })),
-    ...Array.from({ length: 8 }, (_, i) => ({ x: -70 + Math.sin(i)*18, y: -40 + Math.cos(i)*18, z: 30 + (i%3-1)*12, color: 'var(--neon-violet)' })),
-  ];
+  const applyFilters = async (sourceFilters = draftFilters) => {
+    const filters = Object.fromEntries(
+      Object.entries(sourceFilters).filter(([, value]) =>
+        value && (typeof value !== 'object' || value.start || value.end)
+      )
+    );
+    setFilterLoading(true);
+    setFilterError('');
+    try {
+      const profile = await profileDataset(dataProfile.dataset_id, filters, dataProfile.selected_worksheet);
+      setActiveFilters(filters);
+      onProfileChange?.(profile);
+    } catch (error) {
+      setFilterError(error.message);
+    } finally {
+      setFilterLoading(false);
+    }
+  };
+
+  const runForecast = async () => {
+    if (!forecastDateColumn || !forecastTargetColumn) {
+      setForecastError('Choose a detected date and numeric measure to run a forecast.');
+      return;
+    }
+    setForecastLoading(true);
+    setForecastError('');
+    try {
+      setForecastResult(await forecastDataset(dataProfile.dataset_id, {
+        date_column: forecastDateColumn,
+        target_column: forecastTargetColumn,
+        periods: forecastPeriods,
+      }, activeFilters, dataProfile.selected_worksheet));
+    } catch (error) {
+      setForecastResult(null);
+      setForecastError(error.message);
+    } finally {
+      setForecastLoading(false);
+    }
+  };
+
+  const forecastHistory = forecastResult?.historical || [];
+  const forecastValues = forecastResult?.forecast || [];
+  const chartValues = [
+    ...forecastHistory.map((item) => Number(item.value)),
+    ...forecastValues.map((item) => Number(item.value)),
+  ].filter(Number.isFinite);
+  const chartMin = chartValues.length ? Math.min(...chartValues) : 0;
+  const chartMax = chartValues.length ? Math.max(...chartValues) : 1;
+  const chartRange = chartMax - chartMin || 1;
+  const chartPoint = (value, index) => {
+    const x = 10 + (index / Math.max(chartValues.length - 1, 1)) * 180;
+    const y = 55 - ((Number(value) - chartMin) / chartRange) * 50;
+    return `${x},${y}`;
+  };
+  const historyPoints = forecastHistory.map((item, index) => chartPoint(item.value, index)).join(' ');
+  const forecastPoints = forecastValues.length
+    ? [forecastHistory[forecastHistory.length - 1], ...forecastValues]
+        .map((item, index) => chartPoint(item.value, Math.max(forecastHistory.length - 1, 0) + index))
+        .join(' ')
+    : '';
 
   const pages = [
     { id: 1, name: "Executive Overview", icon: Layers },
@@ -98,18 +181,30 @@ export default function PowerBiDashboard({ dataProfile, onReset }) {
   ];
 
   const getKpiData = () => {
-    const isTel = !dataProfile.hasSales;
     const realKpi = dataProfile?.kpiData;
-    return [
-      { id: 1, label: isTel ? "Numeric Total" : "Primary Numeric Total", value: realKpi?.totalRevenue || "Unavailable", change: null, sparkline: [], color: 'var(--neon-cyan)' },
-      { id: 2, label: "Secondary Metric", value: realKpi?.totalProfit || "Unavailable", change: null, sparkline: [], color: 'var(--neon-violet)' },
-      { id: 3, label: "Rows", value: realKpi?.totalOrders || "Unavailable", change: null, sparkline: [], color: 'var(--neon-gold)' },
-      { id: 4, label: "Unique Customers", value: realKpi?.totalCustomers || "Unavailable", change: null, sparkline: [], color: 'var(--neon-cyan)' },
-      { id: 5, label: "Growth Rate", value: realKpi?.growthRate || "Unavailable", change: null, sparkline: [], color: 'var(--neon-violet)' },
-      { id: 6, label: "Numeric Mean", value: realKpi?.avgOrderValue || "Unavailable", change: null, sparkline: [], color: 'var(--neon-cyan)' },
-      { id: 7, label: "Conversion Rate", value: realKpi?.conversionRate || "Unavailable", change: null, sparkline: [], color: 'var(--neon-gold)' },
-      { id: 8, label: "Forecast Accuracy", value: realKpi?.forecastAccuracy || "Unavailable", change: null, sparkline: [], color: 'var(--neon-cyan)' }
-    ];
+    const metrics = [];
+    const addMetric = (id, label, value, color, detail) => {
+      if (value !== undefined && value !== null && value !== '') {
+        metrics.push({ id, label, value, color, detail, sparkline: [] });
+      }
+    };
+    const revenueColumn = dataProfile?.businessMetrics?.revenue_column;
+    const primaryColumn = dataProfile?.primaryNumericColumn;
+    const primaryLabel = revenueColumn
+      ? 'Total Revenue'
+      : primaryColumn ? `Total ${primaryColumn}` : '';
+
+    addMetric('rows', 'Rows', dataProfile?.rows?.toLocaleString(), 'var(--neon-cyan)', 'Uploaded records');
+    addMetric('columns', 'Columns', dataProfile?.columns_count?.toLocaleString(), 'var(--neon-violet)', 'Detected fields');
+    if (primaryLabel) addMetric('primary', primaryLabel, realKpi?.primaryTotal, 'var(--neon-cyan)', primaryColumn);
+    addMetric('profit', 'Total Profit', realKpi?.totalProfit, 'var(--neon-violet)', dataProfile?.businessMetrics?.profit_column);
+    addMetric('orders', 'Total Orders', realKpi?.totalOrders, 'var(--neon-gold)', dataProfile?.businessMetrics?.order_column);
+    addMetric('units', 'Units Sold', realKpi?.unitsSold, 'var(--neon-cyan)', dataProfile?.businessMetrics?.quantity_column);
+    addMetric('aov', 'Average Order Value', realKpi?.avgOrderValue, 'var(--neon-violet)', 'Revenue divided by distinct orders');
+    addMetric('margin', 'Profit Margin', realKpi?.profitMargin != null ? `${realKpi.profitMargin}%` : undefined, 'var(--neon-emerald)', 'Profit divided by revenue');
+    addMetric('customers', 'Unique Customers', realKpi?.totalCustomers, 'var(--neon-cyan)', dataProfile?.businessMetrics?.customer_column);
+    addMetric('period-change', 'Latest Monthly Change', realKpi?.periodChange != null ? `${realKpi.periodChange}%` : undefined, 'var(--neon-gold)', 'Compared with the previous observed month');
+    return metrics;
   };
 
   const kpis = getKpiData();
@@ -171,11 +266,76 @@ export default function PowerBiDashboard({ dataProfile, onReset }) {
               }}
             >
               <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>{col.name}</span>
-              <span style={{ fontSize: '0.62rem', padding: '1px 4px', borderRadius: '3px', background: 'rgba(91, 127, 255, 0.15)', color: 'var(--neon-cyan)', fontWeight: 'bold' }}>
+              <span style={{ fontSize: '0.62rem', padding: '1px 4px', borderRadius: '3px', background: 'rgba(101, 88, 232, 0.12)', color: 'var(--neon-cyan)', fontWeight: 'bold' }}>
                 {col.type}
               </span>
             </div>
           ))}
+        </div>
+
+        <div className="dataset-filters">
+          {dateFilterColumn && (
+            <label>
+              Date from
+              <input
+                type="date"
+                className="glass-input"
+                value={draftFilters[dateFilterColumn]?.start || ''}
+                onChange={(event) => updateDraftFilter(dateFilterColumn, {
+                  ...draftFilters[dateFilterColumn],
+                  start: event.target.value,
+                })}
+              />
+            </label>
+          )}
+          {dateFilterColumn && (
+            <label>
+              Date to
+              <input
+                type="date"
+                className="glass-input"
+                value={draftFilters[dateFilterColumn]?.end || ''}
+                onChange={(event) => updateDraftFilter(dateFilterColumn, {
+                  ...draftFilters[dateFilterColumn],
+                  end: event.target.value,
+                })}
+              />
+            </label>
+          )}
+          {filterColumns.map(({ label, column }) => (
+            <label key={column}>
+              {label}
+              <select
+                className="glass-input"
+                value={draftFilters[column] || ''}
+                onChange={(event) => updateDraftFilter(column, event.target.value)}
+              >
+                <option value="">All</option>
+                {(filterChoices[column] || []).map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>
+          ))}
+          {(dateFilterColumn || filterColumns.length > 0) && (
+            <>
+              <button type="button" className="btn-primary" onClick={applyFilters} disabled={filterLoading}>
+                {filterLoading ? 'Applying…' : 'Apply filters'}
+              </button>
+              {Object.keys(activeFilters).length > 0 && (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    setDraftFilters({});
+                    applyFilters({});
+                  }}
+                  disabled={filterLoading}
+                >
+                  Clear
+                </button>
+              )}
+            </>
+          )}
+          {filterError && <span role="alert" style={{ color: 'var(--neon-red)', fontSize: '0.72rem' }}>{filterError}</span>}
         </div>
 
         <button 
@@ -188,7 +348,7 @@ export default function PowerBiDashboard({ dataProfile, onReset }) {
       </div>
 
       {/* Main Power BI Report Container */}
-      <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: '16px', minHeight: '600px' }}>
+      <div className="report-pages" style={{ display: 'grid', gap: '16px', minHeight: '600px' }}>
         
         {/* Left Page tabs (Power BI sidebar style) */}
         <div 
@@ -266,14 +426,14 @@ export default function PowerBiDashboard({ dataProfile, onReset }) {
                         style={{ padding: '14px 16px', borderRadius: '12px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: '90px' }}
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)', fontSize: '0.7rem', fontWeight: 'bold' }}>
-                          <span>{kpi.label.toUpperCase()}</span>
+                          <span title={kpi.detail || ''}>{kpi.label.toUpperCase()}</span>
                           <span style={{ color: kpi.color }}>●</span>
                         </div>
                         <div style={{ fontSize: '1.2rem', fontWeight: 'bold', margin: '4px 0', color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>
                           {kpi.value}
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.65rem' }}>
-                          <span style={{ color: 'var(--text-muted)', fontWeight: 'bold' }}>{kpi.change || 'Actual dataset value'}</span>
+                          <span style={{ color: 'var(--text-muted)', fontWeight: 'bold' }}>{kpi.detail || 'Calculated from uploaded data'}</span>
                           
                           {/* Mini sparkline */}
                           <svg width="45" height="15" style={{ overflow: 'visible' }}>
@@ -291,7 +451,7 @@ export default function PowerBiDashboard({ dataProfile, onReset }) {
                   </div>
 
                   {/* AI REPORT GENERATOR */}
-                  <div className="glass-card" style={{ padding: '16px 20px', borderRadius: '16px', background: 'rgba(91, 127, 255, 0.05)' }}>
+                  <div className="glass-card" style={{ padding: '16px 20px', borderRadius: '16px', background: 'rgba(101, 88, 232, 0.04)' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
                       <Sparkles size={14} className="glow-cyan" />
                       <span style={{ fontSize: '0.75rem', fontWeight: 'bold', color: 'var(--neon-gold)', fontFamily: 'var(--font-mono)' }}>AUTOGENERATED REPORT SUMMARY</span>
@@ -299,27 +459,50 @@ export default function PowerBiDashboard({ dataProfile, onReset }) {
                     <p style={{ fontSize: '0.88rem', lineHeight: '1.5', color: 'var(--text-secondary)' }}>
                       <strong>Executive Summary:</strong> {dataProfile.rows.toLocaleString()} rows and {dataProfile.columns_count} columns were profiled. Missing cells: {dataProfile.missing_cells.toLocaleString()}; duplicate rows: {dataProfile.duplicate_rows.toLocaleString()}. Forecasts remain unavailable unless the uploaded data contains sufficient time-series observations.
                     </p>
+                    <details style={{ marginTop: '10px', fontSize: '0.75rem' }}>
+                      <summary style={{ cursor: 'pointer', color: 'var(--accent)', fontWeight: 700 }}>Statistical summary</summary>
+                      <div style={{ overflowX: 'auto', marginTop: '8px' }}>
+                        <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: '500px', textAlign: 'left' }}>
+                          <thead><tr>{['Column', 'Mean', 'Median', 'Std. dev.', 'Min', 'Max'].map((label) => <th key={label} style={{ padding: '6px', borderBottom: '1px solid var(--border-glow)' }}>{label}</th>)}</tr></thead>
+                          <tbody>
+                            {Object.entries(dataProfile.numeric_summaries || {}).map(([column, summary]) => (
+                              <tr key={column}>
+                                <td style={{ padding: '6px', borderBottom: '1px solid var(--border-glow)' }}>{column}</td>
+                                {['mean', '50%', 'std', 'min', 'max'].map((key) => (
+                                  <td key={key} style={{ padding: '6px', borderBottom: '1px solid var(--border-glow)', fontFamily: 'var(--font-mono)' }}>
+                                    {summary[key] == null ? '—' : Number(summary[key]).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </details>
                   </div>
 
                   {/* Main Overview Graphics */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '2fr 1.2fr', gap: '16px' }}>
+                  <div className="overview-graphics" style={{ display: 'grid', gap: '16px' }}>
                     <div className="glass-card" style={{ padding: '16px', height: '240px', display: 'flex', flexDirection: 'column' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Primary Data Trend Line</span>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Primary Data Trend</span>
+                        {timeSeries.length > 1 && (
+                          <div className="chart-type-toggle">
+                            {['line', 'area'].map((type) => (
+                              <button type="button" key={type} className={trendChartType === type ? 'active' : ''} onClick={() => setTrendChartType(type)}>
+                                {type === 'line' ? 'Line' : 'Area'}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                       <div style={{ flex: 1, marginTop: '12px' }}>
                         <svg viewBox="0 0 200 65" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
                           {timeSeries.length > 1 ? (
-                            <polyline
-                              points={timeSeries.map((point, index) => {
-                                const max = Math.max(...timeSeries.map((item) => Number(item.value) || 0));
-                                const min = Math.min(...timeSeries.map((item) => Number(item.value) || 0));
-                                const x = 10 + (index / (timeSeries.length - 1)) * 180;
-                                const y = 55 - (((Number(point.value) || 0) - min) / Math.max(max - min, 1)) * 50;
-                                return `${x},${y}`;
-                              }).join(' ')}
-                              fill="none"
-                              stroke="var(--neon-cyan)"
-                              strokeWidth="2.5"
-                            />
+                            <>
+                              {trendChartType === 'area' && <polygon points={`10,55 ${trendPoints} 190,55`} fill="var(--accent-soft)" />}
+                              <polyline points={trendPoints} fill="none" stroke="var(--neon-cyan)" strokeWidth="2.5" />
+                            </>
                           ) : (
                             <text x="10" y="35" fill="var(--text-secondary)" fontSize="7">Time-series data unavailable</text>
                           )}
@@ -336,7 +519,7 @@ export default function PowerBiDashboard({ dataProfile, onReset }) {
                 <>
                   {!dataProfile.hasSales && (
                     <div className="glass-card" style={{ padding: '12px', background: 'rgba(255, 77, 77, 0.08)', border: '1px solid rgba(255, 77, 77, 0.2)', color: 'var(--neon-red)', fontSize: '0.78rem', borderRadius: '8px' }}>
-                      <strong>AI Alert:</strong> Sales numerical columns not detected. Autogenerated system process metrics telemetry instead.
+                      <strong>Notice:</strong> No numeric measure was detected; measure-based analysis is unavailable for this dataset.
                     </div>
                   )}
 
@@ -344,7 +527,7 @@ export default function PowerBiDashboard({ dataProfile, onReset }) {
                     
                     {/* Category Revenue Bar Chart */}
                     <div className="glass-card" style={{ padding: '16px', height: '240px', display: 'flex', flexDirection: 'column' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Category Revenue Bar Chart</span>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Category Record Share</span>
                       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '12px', justifyContent: 'center', marginTop: '12px' }}>
                         {cats.slice(0, 5).map((item, idx) => (
                           <div key={idx} style={{ fontSize: '0.78rem' }}>
@@ -362,15 +545,21 @@ export default function PowerBiDashboard({ dataProfile, onReset }) {
 
                     {/* Product Performance (Waterfall Chart) */}
                     <div className="glass-card" style={{ padding: '16px', height: '240px', display: 'flex', flexDirection: 'column' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Q3 Revenue Drop Bridge (Waterfall Chart)</span>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Top Grouped Measure Totals</span>
                       <div style={{ flex: 1, marginTop: '12px' }}>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', overflowY: 'auto' }}>
-                          {primaryGroups.slice(0, 5).map((item, index) => (
-                            <div key={`${item.column}-${item.label}`} style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', fontSize: '0.75rem' }}>
-                              <span><strong>{index === 0 ? 'Top: ' : ''}{item.label}</strong> ({item.column})</span>
-                              <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--neon-cyan)' }}>{Number(item.total).toLocaleString()}</span>
-                            </div>
-                          ))}
+                          {primaryGroups.slice(0, 5).map((item, index) => {
+                            const scale = Math.max(...primaryGroups.map((group) => Math.abs(Number(group.total) || 0)), 1);
+                            return (
+                              <div key={`${item.column}-${item.label}`} title={`${item.label}: ${Number(item.total).toLocaleString()}`} style={{ display: 'grid', gridTemplateColumns: 'minmax(75px, 0.8fr) 1.2fr auto', alignItems: 'center', gap: '8px', fontSize: '0.72rem' }}>
+                                <span><strong>{index === 0 ? 'Top: ' : ''}{item.label}</strong></span>
+                                <div style={{ height: '7px', background: 'var(--accent-soft)', borderRadius: '99px', overflow: 'hidden' }}>
+                                  <div style={{ width: `${Math.abs(Number(item.total) || 0) / scale * 100}%`, height: '100%', background: 'var(--neon-cyan)' }} />
+                                </div>
+                                <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--neon-cyan)' }}>{Number(item.total).toLocaleString()}</span>
+                              </div>
+                            );
+                          })}
                           {!primaryGroups.length && <span style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>Grouped numeric analysis unavailable.</span>}
                         </div>
                       </div>
@@ -406,11 +595,20 @@ export default function PowerBiDashboard({ dataProfile, onReset }) {
 
                     {/* Revenue Distribution Pie Chart */}
                     <div className="glass-card" style={{ padding: '16px', height: '200px', display: 'flex', flexDirection: 'column' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Revenue Distribution</span>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Category Share of Records</span>
+                        <div className="chart-type-toggle">
+                          {['pie', 'donut'].map((type) => (
+                            <button type="button" key={type} className={shareChartType === type ? 'active' : ''} onClick={() => setShareChartType(type)}>
+                              {type === 'pie' ? 'Pie' : 'Donut'}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginTop: '12px', flex: 1 }}>
                         <div style={{ height: '100px', width: '100px', position: 'relative', flexShrink: 0 }}>
                           <svg viewBox="0 0 36 36" style={{ width: '100%', height: '100%' }}>
-                            <circle cx="18" cy="18" r="15.9" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="4" />
+                            {shareChartType === 'donut' && <circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--border-glow)" strokeWidth="4" />}
                             {(() => {
                               let accumulatedPct = 0;
                               return pieData.map((item, idx) => {
@@ -425,7 +623,7 @@ export default function PowerBiDashboard({ dataProfile, onReset }) {
                                     r="15.9"
                                     fill="none"
                                     stroke={item.color || 'var(--neon-cyan)'}
-                                    strokeWidth="4"
+                                    strokeWidth={shareChartType === 'pie' ? '31.8' : '4'}
                                     strokeDasharray={`${pct} 100`}
                                     strokeDashoffset={offset}
                                   />
@@ -433,7 +631,7 @@ export default function PowerBiDashboard({ dataProfile, onReset }) {
                               });
                             })()}
                           </svg>
-                          <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', fontSize: '0.65rem', fontWeight: 'bold', fontFamily: 'var(--font-mono)' }}>SHARE</div>
+                          {shareChartType === 'donut' && <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', fontSize: '0.65rem', fontWeight: 'bold', fontFamily: 'var(--font-mono)' }}>SHARE</div>}
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: 1, justifyContent: 'center', overflow: 'hidden' }}>
                           {pieData.map((item, idx) => (
@@ -451,6 +649,51 @@ export default function PowerBiDashboard({ dataProfile, onReset }) {
                       </div>
                     </div>
                   </div>
+                  {(histogramBins.length > 0 || scatter.points?.length > 0) && (
+                    <div className="grid-cols-2" style={{ gap: '16px' }}>
+                      {histogramBins.length > 0 && (
+                        <div className="glass-card" style={{ padding: '16px', minHeight: '210px' }}>
+                          <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Distribution · {histogramColumn}</span>
+                          <svg viewBox="0 0 220 120" role="img" aria-label={`Histogram of ${histogramColumn}`} style={{ width: '100%', height: '150px', marginTop: '8px' }}>
+                            {(() => {
+                              const maxCount = Math.max(...histogramBins.map((bin) => bin.count), 1);
+                              const slot = 200 / histogramBins.length;
+                              return histogramBins.map((bin, index) => {
+                                const height = (bin.count / maxCount) * 90;
+                                return (
+                                  <g key={`${bin.start}-${index}`}>
+                                    <title>{`${bin.label}: ${bin.count} records`}</title>
+                                    <rect x={10 + index * slot} y={100 - height} width={Math.max(slot - 2, 1)} height={height} rx="2" fill="var(--neon-cyan)" />
+                                    <text x={10 + index * slot + slot / 2} y="114" textAnchor="middle" fill="var(--text-muted)" fontSize="5">{bin.count}</text>
+                                  </g>
+                                );
+                              });
+                            })()}
+                            <line x1="10" y1="100" x2="210" y2="100" stroke="var(--border-glow)" />
+                          </svg>
+                        </div>
+                      )}
+                      {scatter.points?.length > 0 && (
+                        <div className="glass-card" style={{ padding: '16px', minHeight: '210px' }}>
+                          <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>{scatter.x_column} vs {scatter.y_column}</span>
+                          <svg viewBox="0 0 220 120" role="img" aria-label={`Scatter plot of ${scatter.x_column} and ${scatter.y_column}`} style={{ width: '100%', height: '150px', marginTop: '8px' }}>
+                            {(() => {
+                              const xs = scatter.points.map((point) => Number(point.x));
+                              const ys = scatter.points.map((point) => Number(point.y));
+                              const minX = Math.min(...xs), maxX = Math.max(...xs);
+                              const minY = Math.min(...ys), maxY = Math.max(...ys);
+                              return scatter.points.map((point, index) => {
+                                const x = 10 + ((Number(point.x) - minX) / (maxX - minX || 1)) * 200;
+                                const y = 100 - ((Number(point.y) - minY) / (maxY - minY || 1)) * 90;
+                                return <circle key={index} cx={x} cy={y} r="2.2" fill="var(--neon-violet)" fillOpacity="0.7"><title>{`${scatter.x_column}: ${point.x}; ${scatter.y_column}: ${point.y}`}</title></circle>;
+                              });
+                            })()}
+                            <line x1="10" y1="100" x2="210" y2="100" stroke="var(--border-glow)" />
+                          </svg>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </>
               )}
 
@@ -465,67 +708,38 @@ export default function PowerBiDashboard({ dataProfile, onReset }) {
 
                   <div className="grid-cols-2" style={{ gap: '16px' }}>
                     
-                    {/* Customer Segmentation */}
+                    {/* Customer coverage */}
                     <div className="glass-card" style={{ padding: '16px', height: '240px', display: 'flex', flexDirection: 'column' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Customer Segmentation Scatter Plot</span>
-                      <div style={{ flex: 1, marginTop: '12px' }}>
-                        <svg viewBox="0 0 200 70" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
-                          <circle cx="30" cy="45" r="3" fill="var(--neon-cyan)" />
-                          <circle cx="45" cy="50" r="3.5" fill="var(--neon-cyan)" />
-                          <circle cx="70" cy="40" r="2.5" fill="var(--neon-cyan)" />
-                          
-                          <circle cx="110" cy="25" r="4.5" fill="var(--neon-violet)" />
-                          <circle cx="130" cy="20" r="3" fill="var(--neon-violet)" />
-                          <circle cx="150" cy="15" r="4" fill="var(--neon-violet)" />
-
-                          <circle cx="170" cy="55" r="3" fill="var(--neon-gold)" />
-                          <circle cx="185" cy="50" r="3.5" fill="var(--neon-gold)" />
-                        </svg>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Customer Coverage</span>
+                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '8px', marginTop: '12px' }}>
+                        {dataProfile.hasCustomers ? (
+                          <>
+                            <strong style={{ fontSize: '1.6rem', color: 'var(--neon-cyan)' }}>{Number(dataProfile.businessMetrics.unique_customers || 0).toLocaleString()}</strong>
+                            <span style={{ color: 'var(--text-secondary)', fontSize: '0.78rem' }}>distinct values in {dataProfile.businessMetrics.customer_column || 'the detected customer field'}</span>
+                            <span style={{ color: 'var(--text-muted)', fontSize: '0.68rem' }}>Distinct identifiers do not by themselves establish retention or customer growth.</span>
+                          </>
+                        ) : <span style={{ color: 'var(--text-secondary)', fontSize: '0.78rem' }}>No customer identifier was detected in the uploaded columns.</span>}
                       </div>
                     </div>
 
-                    {/* Retention Analysis (Cohort matrix) */}
+                    {/* Retention availability */}
                     <div className="glass-card" style={{ padding: '16px', height: '240px', display: 'flex', flexDirection: 'column' }}>
                       <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Cohort Retention Analysis</span>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '3px', height: '140px', marginTop: '12px' }}>
-                        {Array.from({ length: 25 }).map((_, i) => {
-                          const row = Math.floor(i / 5);
-                          const col = i % 5;
-                          const opacity = col >= row ? (1.0 - col * 0.18) : 0;
-                          return (
-                            <div 
-                              key={i} 
-                              style={{ 
-                                background: 'var(--neon-cyan)', 
-                                opacity: opacity,
-                                fontSize: '0.62rem',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                color: '#ffffff',
-                                fontWeight: 'bold',
-                                fontFamily: 'var(--font-mono)',
-                                borderRadius: '4px'
-                              }}
-                            >
-                              {opacity > 0 ? `${Math.round(opacity * 100)}%` : ''}
-                            </div>
-                          );
-                        })}
+                      <div style={{ flex: 1, display: 'flex', alignItems: 'center', marginTop: '12px', color: 'var(--text-secondary)', fontSize: '0.78rem', lineHeight: '1.5' }}>
+                        Cohort retention is not calculated. It requires a customer identifier and event dates grouped into comparable acquisition cohorts.
                       </div>
                     </div>
 
                   </div>
 
                   <div className="grid-cols-3" style={{ gap: '16px' }}>
-                    {/* Customer Growth Trend */}
+                    {/* Customer activity trend availability */}
                     <div className="glass-card" style={{ padding: '16px', height: '200px', display: 'flex', flexDirection: 'column', gridColumn: 'span 2' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Customer Growth Trend</span>
-                      <div style={{ flex: 1, marginTop: '12px' }}>
-                        <svg viewBox="0 0 200 60" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
-                          <path d="M 10 50 Q 50 45 100 20 T 190 10" fill="none" stroke="var(--neon-cyan)" strokeWidth="2" />
-                          <circle cx="190" cy="10" r="3" fill="#ffffff" stroke="var(--neon-cyan)" strokeWidth="1.5" />
-                        </svg>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Customer Activity Trend</span>
+                      <div style={{ flex: 1, display: 'flex', alignItems: 'center', marginTop: '12px', color: 'var(--text-secondary)', fontSize: '0.78rem' }}>
+                        {dataProfile.hasCustomers && dataProfile.hasDates
+                          ? 'Date and customer fields were detected, but distinct customers by period are not currently calculated.'
+                          : 'A date field and customer identifier are both required; one or both are missing.'}
                       </div>
                     </div>
 
@@ -537,6 +751,7 @@ export default function PowerBiDashboard({ dataProfile, onReset }) {
                       </div>
                     </div>
                   </div>
+
                 </>
               )}
 
@@ -551,72 +766,126 @@ export default function PowerBiDashboard({ dataProfile, onReset }) {
 
                   <div className="grid-cols-2" style={{ gap: '16px' }}>
                     
-                    {/* Interactive Map */}
+                    {/* Geographic visualization availability */}
                     <div className="glass-card" style={{ padding: '16px', height: '260px', display: 'flex', flexDirection: 'column' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Geographic Heatmap (Regional Pins)</span>
-                      <div style={{ flex: 1, border: '1px solid rgba(255,255,255,0.12)', position: 'relative', marginTop: '12px', background: 'rgba(255,255,255,0.06)', borderRadius: '12px', overflow: 'hidden' }}>
-                        {/* Map grid lines */}
-                        <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', backgroundImage: 'radial-gradient(rgba(255,255,255,0.05) 1px, transparent 1px)', backgroundSize: '20px 20px' }} />
-                        <div style={{ position: 'absolute', top: '35%', left: '25%', width: '12px', height: '12px', border: '2px solid var(--neon-cyan)', borderRadius: '50%', animation: 'pulse-ring 2s infinite' }} />
-                        <div style={{ position: 'absolute', top: '25%', left: '70%', width: '12px', height: '12px', border: '2px solid var(--neon-cyan)', borderRadius: '50%', animation: 'pulse-ring 2.5s infinite' }} />
-                        <div style={{ position: 'absolute', top: '65%', left: '50%', width: '12px', height: '12px', border: '2px solid var(--neon-gold)', borderRadius: '50%', animation: 'pulse-ring 1.8s infinite' }} />
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Geographic Visualization</span>
+                      <div style={{ flex: 1, display: 'flex', alignItems: 'center', marginTop: '12px', padding: '16px', border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.06)', borderRadius: '12px', color: 'var(--text-secondary)', fontSize: '0.78rem', lineHeight: '1.5' }}>
+                        {dataProfile.hasGeographic
+                          ? 'Location labels were detected. A geographic map requires coordinates or a geocoding service; none are inferred here.'
+                          : 'No geographic field was detected in the uploaded dataset.'}
                       </div>
                     </div>
 
                     {/* Regional Performance Dashboard */}
                     <div className="glass-card" style={{ padding: '16px', height: '260px', display: 'flex', flexDirection: 'column' }}>
                       <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Regional Performance Metrics</span>
-                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '10px', justifyContent: 'center', marginTop: '12px' }}>
-                        {(dataProfile.hasGeographic ? primaryGroups : []).slice(0, 5).map((reg, i) => (
-                          <div key={i} style={{ display: 'flex', justifyItems: 'center', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.82rem', borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: '6px' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                              <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: reg.color }} />
-                              <span style={{ fontWeight: 'bold' }}>{reg.label}</span>
+                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '10px', justifyContent: 'center', marginTop: '12px', overflowY: 'auto' }}>
+                        {(regionalRevenueGroups.length ? regionalRevenueGroups : regionalGroups).slice(0, 5).map((region, index) => {
+                          const revenue = regionalRevenueGroups.find((item) => item.label === region.label);
+                          const profit = regionalProfitGroups.find((item) => item.label === region.label);
+                          return (
+                            <div key={region.label} style={{ display: 'grid', gridTemplateColumns: '72px 1fr', gap: '8px', alignItems: 'center', fontSize: '0.68rem', borderBottom: '1px solid var(--border-glow)', paddingBottom: '7px' }}>
+                              <strong>{region.label}</strong>
+                              <div style={{ display: 'grid', gap: '4px' }}>
+                                {revenue && (
+                                  <div title={`${region.label} revenue: ${Number(revenue.total).toLocaleString()}`} style={{ display: 'grid', gridTemplateColumns: '44px 1fr auto', alignItems: 'center', gap: '6px' }}>
+                                    <span style={{ color: 'var(--text-secondary)' }}>Revenue</span>
+                                    <div style={{ height: '5px', background: 'var(--accent-soft)', borderRadius: '9px', overflow: 'hidden' }}>
+                                      <div style={{ width: `${Math.abs(Number(revenue.total)) / maxRegionalRevenue * 100}%`, height: '100%', background: 'var(--neon-cyan)' }} />
+                                    </div>
+                                    <span>{Number(revenue.total).toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                                  </div>
+                                )}
+                                {profit && (
+                                  <div title={`${region.label} profit: ${Number(profit.total).toLocaleString()}`} style={{ display: 'grid', gridTemplateColumns: '44px 1fr auto', alignItems: 'center', gap: '6px' }}>
+                                    <span style={{ color: 'var(--text-secondary)' }}>Profit</span>
+                                    <div style={{ height: '5px', background: 'var(--accent-soft)', borderRadius: '9px', overflow: 'hidden' }}>
+                                      <div style={{ width: `${Math.abs(Number(profit.total)) / maxRegionalProfit * 100}%`, height: '100%', background: Number(profit.total) < 0 ? 'var(--neon-red)' : 'var(--neon-emerald)' }} />
+                                    </div>
+                                    <span>{Number(profit.total).toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                                  </div>
+                                )}
+                                {!revenue && !profit && <span>{Number(region.total).toLocaleString()} {region.numericColumn}</span>}
+                              </div>
                             </div>
-                            <div style={{ display: 'flex', gap: '16px', fontFamily: 'var(--font-mono)' }}>
-                              <span>{Number(reg.total).toLocaleString()}</span>
-                              <span style={{ color: 'var(--neon-cyan)' }}>{reg.column}</span>
-                            </div>
-                          </div>
-                        ))}
-                        {!dataProfile.hasGeographic && <span style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>Regional metrics unavailable for this dataset.</span>}
+                          );
+                        })}
+                        {!regionalGroups.length && !regionalRevenueGroups.length && <span style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>No grouped numeric totals are available for a detected geographic field.</span>}
                       </div>
                     </div>
 
                   </div>
 
                   <div className="grid-cols-3" style={{ gap: '16px' }}>
-                    {/* Radar Chart */}
-                    <div className="glass-card" style={{ padding: '16px', height: '200px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold', alignSelf: 'flex-start' }}>Regional Strength (Radar Chart)</span>
-                      <div style={{ height: '110px', width: '110px', marginTop: '12px' }}>
-                        <svg viewBox="0 0 100 100" style={{ width: '100%', height: '100%' }}>
-                          <polygon points="50,10 90,35 90,75 50,95 10,75 10,35" fill="none" stroke="rgba(255,255,255,0.1)" />
-                          <polygon points="50,25 80,45 80,65 50,80 20,65 20,45" fill="none" stroke="rgba(255,255,255,0.1)" />
-                          <polygon points="50,18 80,30 85,68 50,85 22,60 18,38" fill="rgba(91,127,255,0.08)" stroke="var(--neon-cyan)" strokeWidth="1.5" />
-                        </svg>
-                      </div>
+                    {/* Numeric correlations */}
+                    <div className="glass-card" style={{ padding: '16px', height: '200px', display: 'flex', flexDirection: 'column' }}>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Numeric Correlation Heatmap</span>
+                      {correlationColumns.length > 1 ? (
+                        <div style={{ overflow: 'auto', marginTop: '8px' }}>
+                          <table style={{ borderCollapse: 'separate', borderSpacing: '2px', fontSize: '0.58rem' }}>
+                            <thead><tr><th />{correlationColumns.map((column) => <th key={column} title={column} style={{ maxWidth: '52px', overflow: 'hidden', textOverflow: 'ellipsis' }}>{column}</th>)}</tr></thead>
+                            <tbody>
+                              {correlationColumns.map((row) => (
+                                <tr key={row}>
+                                  <th title={row} style={{ maxWidth: '68px', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'left' }}>{row}</th>
+                                  {correlationColumns.map((column) => {
+                                    const value = Number(dataProfile.correlation?.[row]?.[column]);
+                                    return (
+                                      <td key={column} title={`${row} vs ${column}: ${Number.isFinite(value) ? value.toFixed(3) : 'unavailable'}`} style={{ width: '34px', height: '24px', textAlign: 'center', borderRadius: '3px', color: 'var(--text-primary)', background: Number.isFinite(value) ? `rgba(${value < 0 ? '117, 87, 213' : '66, 99, 235'}, ${0.08 + Math.abs(value) * 0.35})` : 'var(--bg-dark)' }}>
+                                        {Number.isFinite(value) ? value.toFixed(2) : '—'}
+                                      </td>
+                                    );
+                                  })}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : <span style={{ color: 'var(--text-secondary)', fontSize: '0.72rem', marginTop: '10px' }}>At least two numeric measures are needed for correlations.</span>}
                     </div>
 
-                    {/* Treemap */}
+                    {/* Regional measure share */}
                     <div className="glass-card" style={{ padding: '16px', height: '200px', display: 'flex', flexDirection: 'column', gridColumn: 'span 2' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Regional Capacity Treemap</span>
-                      <div style={{ display: 'grid', gridTemplateColumns: '2.5fr 1fr', gap: '6px', height: '120px', marginTop: '12px' }}>
-                        <div style={{ background: 'rgba(91,127,255,0.08)', border: '1px solid rgba(91,127,255,0.2)', padding: '10px', fontSize: '0.75rem', borderRadius: '8px', display: 'flex', flexDirection: 'column', justifyItems: 'flex-end', justifyContent: 'flex-end' }}>
-                          <span style={{ fontWeight: 'bold' }}>North Region</span>
-                          <span style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>42% Total Volume</span>
-                        </div>
-                        <div style={{ display: 'grid', gridTemplateRows: '1fr 1fr', gap: '6px' }}>
-                          <div style={{ background: 'rgba(123,97,255,0.08)', border: '1px solid rgba(123,97,255,0.2)', padding: '6px', fontSize: '0.7rem', borderRadius: '8px', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
-                            <span>Europe</span>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Top Regional Totals</span>
+                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '8px', marginTop: '12px' }}>
+                        {regionalGroups.slice(0, 4).map((item) => (
+                          <div key={item.label} style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', fontSize: '0.75rem' }}>
+                            <span>{item.label}</span><strong>{Number(item.total).toLocaleString()}</strong>
                           </div>
-                          <div style={{ background: 'rgba(255,184,107,0.08)', border: '1px solid rgba(255,184,107,0.2)', padding: '6px', fontSize: '0.7rem', borderRadius: '8px', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
-                            <span>APAC</span>
-                          </div>
-                        </div>
+                        ))}
+                        {!regionalGroups.length && <span style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>Regional totals are unavailable for this schema.</span>}
                       </div>
                     </div>
                   </div>
+                  {stackedItems.length > 0 && (
+                    <div className="glass-card" style={{ padding: '16px' }}>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>
+                        {stacked.value_column} by {stacked.region_column} and {stacked.category_column}
+                      </span>
+                      <div style={{ display: 'grid', gap: '8px', marginTop: '12px' }}>
+                        {stackedRegions.map((region) => {
+                          const total = stackedItems.filter((item) => item.region === region).reduce((sum, item) => sum + Number(item.value || 0), 0);
+                          return (
+                            <div key={region} style={{ display: 'grid', gridTemplateColumns: '80px minmax(0, 1fr) 100px', gap: '8px', alignItems: 'center', fontSize: '0.68rem' }}>
+                              <strong>{region}</strong>
+                              <div style={{ display: 'flex', height: '12px', borderRadius: '3px', overflow: 'hidden', background: 'var(--bg-dark)' }}>
+                                {stackedCategories.map((category, index) => {
+                                  const value = stackedItems.find((item) => item.region === region && item.category === category)?.value || 0;
+                                  return value > 0 ? (
+                                    <div key={category} title={`${region} · ${category}: ${Number(value).toLocaleString()}`} style={{ width: `${Number(value) / maxStackedTotal * 100}%`, background: ['var(--neon-cyan)', 'var(--neon-violet)', 'var(--neon-emerald)', 'var(--neon-gold)', '#8C9AAF'][index % 5] }} />
+                                  ) : null;
+                                })}
+                              </div>
+                              <span style={{ textAlign: 'right', fontFamily: 'var(--font-mono)' }}>{total.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '10px', fontSize: '0.62rem', color: 'var(--text-secondary)' }}>
+                        {stackedCategories.map((category, index) => <span key={category}><i style={{ display: 'inline-block', width: '7px', height: '7px', marginRight: '4px', borderRadius: '2px', background: ['var(--neon-cyan)', 'var(--neon-violet)', 'var(--neon-emerald)', 'var(--neon-gold)', '#8C9AAF'][index % 5] }} />{category}</span>)}
+                      </div>
+                    </div>
+                  )}
                 </>
               )}
 
@@ -627,59 +896,56 @@ export default function PowerBiDashboard({ dataProfile, onReset }) {
                     
                     {/* Forecast Control Panel */}
                     <div className="glass-card" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Prophet AI Simulation Parameters</span>
-                      
-                      <div>
-                        <label style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', marginBottom: '6px' }}>
-                          <span>CTR Growth Multiplier</span>
-                          <span style={{ color: 'var(--neon-cyan)', fontWeight: 'bold', fontFamily: 'var(--font-mono)' }}>{marketingMultiplier.toFixed(1)}x</span>
-                        </label>
-                        <input 
-                          type="range" 
-                          min="0.5" 
-                          max="2.0" 
-                          step="0.1" 
-                          value={marketingMultiplier} 
-                          onChange={(e) => setMarketingMultiplier(parseFloat(e.target.value))}
-                          style={{ width: '100%', accentColor: 'var(--neon-cyan)', cursor: 'pointer' }}
-                        />
-                      </div>
-
-                      <div style={{ display: 'flex', justifyItems: 'center', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: '0.78rem' }}>AI Hyper-Parameter Optimization</span>
-                        <button 
-                          onClick={() => setAiOptimized(prev => !prev)}
-                          className={aiOptimized ? 'btn-primary' : 'btn-secondary'}
-                          style={{ padding: '6px 14px', fontSize: '0.72rem', borderRadius: '6px' }}
-                        >
-                          {aiOptimized ? 'ACTIVE (DeepClean)' : 'BYPASS LAYER'}
-                        </button>
-                      </div>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Dataset Trend Forecast</span>
+                      <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.75rem' }}>
+                        Date column
+                        <select className="glass-input" value={forecastDateColumn} onChange={(event) => { setForecastDateColumn(event.target.value); setForecastResult(null); }}>
+                          <option value="">Select a date field</option>
+                          {dateColumns.map((column) => <option key={column.name} value={column.name}>{column.name}</option>)}
+                        </select>
+                      </label>
+                      <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.75rem' }}>
+                        Numeric measure
+                        <select className="glass-input" value={forecastTargetColumn} onChange={(event) => { setForecastTargetColumn(event.target.value); setForecastResult(null); }}>
+                          <option value="">Select a numeric measure</option>
+                          {numericColumns.map((column) => <option key={column.name} value={column.name}>{column.name}</option>)}
+                        </select>
+                      </label>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.75rem' }}>
+                        Forecast periods
+                        <select className="glass-input" value={forecastPeriods} onChange={(event) => setForecastPeriods(Number(event.target.value))}>
+                          {[1, 3, 6, 12].map((period) => <option key={period} value={period}>{period}</option>)}
+                        </select>
+                      </label>
+                      <button type="button" className="btn-primary" onClick={runForecast} disabled={forecastLoading || !dateColumns.length || !numericColumns.length}>
+                        {forecastLoading ? 'Calculating…' : 'Calculate forecast'}
+                      </button>
+                      {forecastError && <p role="alert" style={{ color: 'var(--neon-red)', fontSize: '0.75rem' }}>{forecastError}</p>}
+                      {!dateColumns.length || !numericColumns.length
+                        ? <p style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>Forecasting requires a detected date and numeric measure.</p>
+                        : <p style={{ color: 'var(--text-muted)', fontSize: '0.68rem' }}>Holt linear exponential smoothing uses uploaded observations. Forecast intervals are approximate, not guarantees.</p>}
                     </div>
 
-                    {/* Interactive Forecast Graph */}
-                    <div className="glass-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Regression Forecast Curves</span>
-                      <div style={{ flex: 1, marginTop: '12px' }}>
+                    {/* Forecast chart from API response */}
+                    <div className="glass-card" style={{ padding: '16px', minHeight: '240px', display: 'flex', flexDirection: 'column' }}>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Historical Values & Projection</span>
+                      <div style={{ flex: 1, marginTop: '12px', display: 'flex', flexDirection: 'column' }}>
                         <svg viewBox="0 0 200 65" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
-                          {/* Historical */}
-                          <path d="M 10 50 Q 50 45 100 40" fill="none" stroke="var(--neon-cyan)" strokeWidth="2" />
-                          {/* Forecast */}
-                          <path 
-                            d={`M 100 40 Q 140 ${40 - 15 * marketingMultiplier} 190 ${35 - 20 * marketingMultiplier}`} 
-                            fill="none" 
-                            stroke="var(--neon-gold)" 
-                            strokeWidth="2.5" 
-                            strokeDasharray="3 2"
-                            style={{ transition: 'd 0.2s' }}
-                          />
-                          {/* Confidence Band */}
-                          <path 
-                            d={`M 100 40 Q 140 ${40 - 25 * marketingMultiplier} 190 ${25 - 30 * marketingMultiplier} L 190 ${45 - 10 * marketingMultiplier} Q 140 ${40 - 5 * marketingMultiplier} 100 40 Z`} 
-                            fill="rgba(91, 127, 255, 0.05)" 
-                            style={{ transition: 'd 0.2s' }}
-                          />
+                          {historyPoints && <polyline points={historyPoints} fill="none" stroke="var(--neon-cyan)" strokeWidth="2" />}
+                          {forecastPoints && <polyline points={forecastPoints} fill="none" stroke="var(--neon-gold)" strokeWidth="2.5" strokeDasharray="3 2" />}
+                          {!forecastResult && <text x="10" y="35" fill="var(--text-secondary)" fontSize="7">Run a forecast to see dataset-derived projections.</text>}
                         </svg>
+                        {forecastResult && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', marginTop: '8px', fontSize: '0.68rem', color: 'var(--text-secondary)' }}>
+                            <strong>{forecastResult.target_column} · {forecastResult.frequency} cadence · {forecastResult.method}</strong>
+                            {forecastValues.map((item) => (
+                              <div key={item.date} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                                <span>{item.date.slice(0, 10)}</span>
+                                <span>{Number(item.value).toLocaleString()} ({Number(item.lower).toLocaleString()}–{Number(item.upper).toLocaleString()})</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -687,9 +953,9 @@ export default function PowerBiDashboard({ dataProfile, onReset }) {
 
                   <div className="grid-cols-4" style={{ gap: '12px' }}>
                     {[
-                      { label: "Forecast", val: dataProfile.hasDates && timeSeries.length >= 3 ? "Available via API" : "Unavailable", desc: "Requires validated time-series data" },
-                      { label: "Numeric series", val: dataProfile.primaryNumericColumn || "Unavailable", desc: "Selected from uploaded schema" },
-                      { label: "Observations", val: timeSeries.length.toLocaleString(), desc: "Parsed date/value points" },
+                      { label: "Forecast status", val: forecastResult ? "Calculated" : "Not run", desc: "Uses the selected dataset columns" },
+                      { label: "Numeric measure", val: forecastResult?.target_column || dataProfile.primaryNumericColumn || "Unavailable", desc: "Selected from uploaded schema" },
+                      { label: "Historical points", val: forecastResult ? forecastHistory.length.toLocaleString() : timeSeries.length.toLocaleString(), desc: "Observed values used by the trend model" },
                       { label: "Dataset", val: dataProfile.dataset_id.slice(0, 8), desc: "Current dataset only" }
                     ].map((m, i) => (
                       <div key={i} className="glass-card" style={{ padding: '12px', borderRadius: '8px', textAlign: 'center' }}>
@@ -704,7 +970,7 @@ export default function PowerBiDashboard({ dataProfile, onReset }) {
 
               {/* PAGE 6: AI Insights & Recommendations */}
               {activePage === 6 && (
-                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '16px' }}>
+                <div className="insights-chat-layout" style={{ display: 'grid', gap: '16px' }}>
                   
                   {/* AI Insight Engine Answers */}
                   <div className="glass-card" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -740,7 +1006,11 @@ export default function PowerBiDashboard({ dataProfile, onReset }) {
 
                   {/* Neural Copilot chat */}
                   <div style={{ height: '460px' }}>
-                    <DataChat datasetId={dataProfile.dataset_id} />
+                    <DataChat
+                      datasetId={dataProfile.dataset_id}
+                      filters={activeFilters}
+                      worksheet={dataProfile.selected_worksheet}
+                    />
                   </div>
 
                 </div>

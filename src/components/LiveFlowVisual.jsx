@@ -3,15 +3,15 @@ import { motion } from 'framer-motion';
 import { Database, Filter, Brain, Cpu, BarChart3, LineChart, FileSpreadsheet, Eye, TrendingUp } from 'lucide-react';
 
 const PIPELINE_STEPS = [
-  { id: 'sources', label: 'Data Sources', icon: Database, color: 'var(--neon-emerald)' },
-  { id: 'clean', label: 'Data Cleaning', icon: Filter, color: 'var(--neon-gold)' },
-  { id: 'process', label: 'AI Processing', icon: Brain, color: 'var(--neon-emerald)' },
-  { id: 'ml', label: 'Machine Learning', icon: Cpu, color: 'var(--neon-gold)' },
-  { id: 'analytics', label: 'Analytics Engine', icon: BarChart3, color: 'var(--neon-emerald)' },
-  { id: 'visual', label: 'Visual Engine', icon: Eye, color: 'var(--neon-gold)' },
-  { id: 'insight', label: 'Insight Generator', icon: LineChart, color: 'var(--neon-emerald)' },
-  { id: 'dash', label: 'Dashboard', icon: FileSpreadsheet, color: 'var(--neon-gold)' },
-  { id: 'decision', label: 'Business Decisions', icon: TrendingUp, color: 'var(--neon-emerald)' },
+  { id: 'sources', label: 'Upload File', icon: Database, color: 'var(--neon-emerald)' },
+  { id: 'clean', label: 'Validate Data', icon: Filter, color: 'var(--neon-gold)' },
+  { id: 'process', label: 'Detect Types', icon: Brain, color: 'var(--neon-emerald)' },
+  { id: 'ml', label: 'Summarize', icon: Cpu, color: 'var(--neon-gold)' },
+  { id: 'analytics', label: 'Calculate Metrics', icon: BarChart3, color: 'var(--neon-emerald)' },
+  { id: 'visual', label: 'Build Charts', icon: Eye, color: 'var(--neon-gold)' },
+  { id: 'insight', label: 'Generate Insights', icon: LineChart, color: 'var(--neon-emerald)' },
+  { id: 'dash', label: 'Explore Results', icon: FileSpreadsheet, color: 'var(--neon-gold)' },
+  { id: 'decision', label: 'Ask Questions', icon: TrendingUp, color: 'var(--neon-emerald)' },
 ];
 
 export default function LiveFlowVisual() {
@@ -30,9 +30,9 @@ export default function LiveFlowVisual() {
     >
       <div style={{ textAlign: 'center', marginBottom: '20px' }}>
         <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--neon-gold)', fontFamily: 'var(--font-mono)', fontWeight: 'bold' }}>
-          TOPOLOGY MAP // DATALENSAI INGESTION
+          DATA WORKFLOW // DATALENSAI
         </span>
-        <h3 style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#ffffff' }}>Ingestion Pipeline Ingress Flow</h3>
+        <h3 style={{ fontSize: '1.25rem', fontWeight: 'bold', color: 'var(--text-primary)' }}>From upload to data-backed insights</h3>
       </div>
 
       <div 
@@ -153,9 +153,9 @@ export default function LiveFlowVisual() {
           fontFamily: 'var(--font-mono)'
         }}
       >
-        <div>OVERWATCH STATUS: <span style={{ color: 'var(--neon-cyan)', fontWeight: 'bold' }}>STABLE</span></div>
-        <div>GATEWAY RESPONSE: <span style={{ color: 'var(--neon-cyan)', fontWeight: 'bold' }}>14ms</span></div>
-        <div>DRIFT METRIC: <span style={{ color: 'var(--neon-gold)', fontWeight: 'bold' }}>0.01%</span></div>
+        <div>ANALYSIS: <span style={{ color: 'var(--neon-cyan)', fontWeight: 'bold' }}>DATASET-DRIVEN</span></div>
+        <div>ACCESS: <span style={{ color: 'var(--neon-cyan)', fontWeight: 'bold' }}>NO ACCOUNT REQUIRED</span></div>
+        <div>FORECASTS: <span style={{ color: 'var(--neon-gold)', fontWeight: 'bold' }}>WHEN DATA ALLOWS</span></div>
       </div>
     </div>
   );

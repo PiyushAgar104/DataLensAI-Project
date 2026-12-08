@@ -1,17 +1,13 @@
 const API_BASE_URL = (
-  import.meta.env.VITE_API_URL
-  || (import.meta.env.DEV ? 'http://localhost:8000' : '/api')
+  import.meta.env.VITE_API_BASE_URL
+  ?? (import.meta.env.DEV ? 'http://localhost:8000' : '')
 ).replace(/\/$/, '');
 
 async function request(path, options = {}) {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     cache: 'no-store',
-    credentials: 'include',
     ...options,
-    headers: {
-      'Cache-Control': 'no-cache',
-      ...(options.headers || {}),
-    },
+    headers: { 'Cache-Control': 'no-cache', ...(options.headers || {}) },
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -20,131 +16,72 @@ async function request(path, options = {}) {
   return payload;
 }
 
-export function getCurrentUser() {
-  return request('/api/auth/me');
-}
-
-export function getAccountSummary() {
-  return request('/api/account/summary');
-}
-
-export function requestUpgrade(planName) {
-  const formData = new FormData();
-  formData.append('plan_name', planName);
-  return request('/api/account/upgrade-requests', { method: 'POST', body: formData });
-}
-
-export function registerUser(fullName, email, password) {
-  const formData = new FormData();
-  formData.append('full_name', fullName);
-  formData.append('email', email);
-  formData.append('password', password);
-  return request('/api/auth/register', { method: 'POST', body: formData });
-}
-
-export function loginUser(email, password) {
-  const formData = new FormData();
-  formData.append('email', email);
-  formData.append('password', password);
-  return request('/api/auth/login', { method: 'POST', body: formData });
-}
-
-export function logoutUser() {
-  return request('/api/auth/logout', { method: 'POST' });
-}
-
-export function requestPasswordReset(email) {
-  const formData = new FormData();
-  formData.append('email', email);
-  return request('/api/auth/forgot-password', { method: 'POST', body: formData });
-}
-
-export function resetPassword(token, password) {
-  const formData = new FormData();
-  formData.append('token', token);
-  formData.append('password', password);
-  return request('/api/auth/reset-password', { method: 'POST', body: formData });
-}
-
-export function startGoogleLogin() {
-  window.location.assign(`${API_BASE_URL}/api/auth/google/start`);
-}
-
-export function uploadDataset(files, signal) {
+export function uploadDataset(files, signal, onProgress = () => {}) {
   const formData = new FormData();
   const selectedFiles = Array.isArray(files) ? files : [files];
   selectedFiles.forEach((file) => formData.append('files', file));
-  return request('/api/datasets/upload', { method: 'POST', body: formData, signal });
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const cleanup = () => signal?.removeEventListener('abort', handleAbort);
+    const handleAbort = () => xhr.abort();
+    xhr.open('POST', `${API_BASE_URL}/api/datasets/upload`);
+    xhr.setRequestHeader('Cache-Control', 'no-cache');
+    xhr.upload.addEventListener('progress', (event) => {
+      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 90));
+    });
+    xhr.addEventListener('load', () => {
+      cleanup();
+      let payload = {};
+      try {
+        payload = JSON.parse(xhr.responseText);
+      } catch {
+        reject(new Error('The server returned an invalid upload response.'));
+        return;
+      }
+      if (xhr.status < 200 || xhr.status >= 300) {
+        reject(new Error(payload.detail || `Upload failed with status ${xhr.status}.`));
+        return;
+      }
+      onProgress(100);
+      resolve(payload);
+    });
+    xhr.addEventListener('error', () => {
+      cleanup();
+      reject(new Error('Could not reach the analysis API. Check the API URL and network connection.'));
+    });
+    xhr.addEventListener('abort', () => {
+      cleanup();
+      reject(new DOMException('Upload aborted.', 'AbortError'));
+    });
+    signal?.addEventListener('abort', handleAbort, { once: true });
+    if (signal?.aborted) {
+      handleAbort();
+      return;
+    }
+    xhr.send(formData);
+  });
 }
 
-export function askDataset(datasetId, question, history = []) {
+export function profileDataset(datasetId, filters = {}, worksheet = null) {
+  return request(`/api/datasets/${datasetId}/profile`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filters, worksheet }),
+  });
+}
+
+export function askDataset(datasetId, question, history = [], filters = {}, worksheet = null) {
   return request(`/api/datasets/${datasetId}/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question, history }),
+    body: JSON.stringify({ question, history, filters, worksheet }),
   });
 }
 
-export function forecastDataset(datasetId, requestBody) {
+export function forecastDataset(datasetId, requestBody, filters = {}, worksheet = null) {
   return request(`/api/datasets/${datasetId}/forecast`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(requestBody),
+    body: JSON.stringify({ ...requestBody, filters, worksheet }),
   });
-}
-
-export async function submitPayment(formData) {
-  return request('/api/payments', { method: 'POST', body: formData });
-}
-
-export function getPaymentConfig() {
-  return request('/api/payments/config');
-}
-
-export function getPaymentStatus(reference) {
-  return request(`/api/payments/${encodeURIComponent(reference)}/status`);
-}
-
-export async function downloadPaymentReceipt(reference) {
-  const response = await fetch(`${API_BASE_URL}/api/payments/${encodeURIComponent(reference)}/receipt`, {
-    cache: 'no-store',
-    credentials: 'include',
-    headers: { 'Cache-Control': 'no-cache' },
-  });
-  if (!response.ok) {
-    const payload = await response.json().catch(() => ({}));
-    throw new Error(payload.detail || `Receipt request failed with status ${response.status}`);
-  }
-  return response.blob();
-}
-
-export function adminLogin(password) {
-  const formData = new FormData();
-  formData.append('admin_password', password);
-  return request('/api/admin/login', { method: 'POST', body: formData });
-}
-
-export function adminLogout() {
-  return request('/api/admin/logout', { method: 'POST' });
-}
-
-export function getAdminSession() {
-  return request('/api/admin/session');
-}
-
-export function getAdminPayments(status) {
-  return request(`/api/admin/payments${status ? `?status=${encodeURIComponent(status)}` : ''}`);
-}
-
-export function reviewAdminPayment(reference, decision) {
-  return request(`/api/admin/payments/${encodeURIComponent(reference)}/${decision}`, { method: 'POST' });
-}
-
-export async function getPaymentScreenshot(reference) {
-  const response = await fetch(`${API_BASE_URL}/api/admin/payments/${encodeURIComponent(reference)}/screenshot`, {
-    cache: 'no-store',
-    credentials: 'include',
-  });
-  if (!response.ok) throw new Error('Screenshot unavailable');
-  return response.blob();
 }

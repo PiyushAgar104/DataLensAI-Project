@@ -6,16 +6,14 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:usage": "node --test tests/analysisUsage.test.js"
   },
   "dependencies": {
-    "canvas-confetti": "^1.9.2",
-    "framer-motion": "^11.0.8",
+    "framer-motion": "^15.0.2",
     "lucide-react": "^0.344.0",
-    "qrcode": "^1.5.4",
     "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "three": "^0.184.0"
+    "react-dom": "^18.2.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.2.1",

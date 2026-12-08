@@ -13,12 +13,12 @@ const SUGGESTIONS = [
   "Generate business report"
 ];
 
-export default function DataChat({ datasetId }) {
+export default function DataChat({ datasetId, filters = {}, worksheet = null }) {
   const [messages, setMessages] = useState([
     {
       id: 'welcome',
       sender: 'bot',
-      text: "DataLensAI Terminal operational. Indexed connected data. You can query region performance, sales drops, transaction outliers, or generate boardroom reports. What query should I run?",
+      text: "Dataset analysis is ready. Ask about totals, trends, data quality, or grouped performance.",
       chartType: null
     }
   ]);
@@ -54,7 +54,7 @@ export default function DataChat({ datasetId }) {
     setInputValue('');
     setIsTyping(true);
     const history = messages.filter((message) => message.id !== 'welcome' && message.sender).slice(-20).map(({ sender, text, evidence }) => ({ sender, text, evidence }));
-    askDataset(datasetId, text, history)
+    askDataset(datasetId, text, history, filters, worksheet)
       .then((response) => setMessages(prev => [...prev, { id: (Date.now() + 1).toString(), sender: 'bot', text: response.answer, evidence: response.evidence, chartType: null }]))
       .catch((error) => setMessages(prev => [...prev, { id: (Date.now() + 1).toString(), sender: 'bot', text: `Analysis unavailable: ${error.message}`, chartType: null }]))
       .finally(() => setIsTyping(false));
@@ -70,13 +70,13 @@ export default function DataChat({ datasetId }) {
     <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', height: '100%', borderRadius: '12px', overflow: 'hidden' }}>
       
       {/* Header */}
-      <div style={{ padding: '16px 20px', borderBottom: '1px solid rgba(91, 127, 255, 0.12)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-glow)', display: 'flex', alignItems: 'center', gap: '8px' }}>
         <div style={{ color: 'var(--neon-cyan)' }}>
           <Sparkles size={16} className="glow-cyan" />
         </div>
         <div>
-          <h3 style={{ fontSize: '0.95rem', fontWeight: 'bold' }}>LensIQ — AI Data Analyst</h3>
-          <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Dataset-grounded analysis</span>
+          <h3 style={{ fontSize: '0.95rem', fontWeight: 'bold' }}>LensIQ — Dataset Copilot</h3>
+          <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Answers calculated from the uploaded dataset</span>
         </div>
       </div>
 
@@ -99,7 +99,7 @@ export default function DataChat({ datasetId }) {
                 width: '28px', 
                 height: '28px', 
                 borderRadius: '6px', 
-                background: msg.sender === 'user' ? 'rgba(91, 127, 255, 0.15)' : 'rgba(123, 97, 255, 0.15)',
+                background: msg.sender === 'user' ? 'rgba(101, 88, 232, 0.12)' : 'rgba(167, 139, 250, 0.14)',
                 color: msg.sender === 'user' ? 'var(--neon-cyan)' : 'var(--neon-violet)',
                 display: 'flex',
                 alignItems: 'center',
@@ -112,8 +112,8 @@ export default function DataChat({ datasetId }) {
 
             <div 
               style={{
-                background: msg.sender === 'user' ? 'rgba(91, 127, 255, 0.05)' : 'rgba(255, 255, 255, 0.4)',
-                border: msg.sender === 'user' ? '1px solid rgba(91, 127, 255, 0.2)' : '1px solid rgba(255, 255, 255, 0.8)',
+                background: msg.sender === 'user' ? 'rgba(101, 88, 232, 0.04)' : '#FFFFFF',
+                border: msg.sender === 'user' ? '1px solid rgba(101, 88, 232, 0.16)' : '1px solid var(--border-glow)',
                 borderRadius: '8px',
                 padding: '10px 14px',
                 fontSize: '0.82rem',
@@ -148,7 +148,7 @@ export default function DataChat({ datasetId }) {
       </div>
 
       {/* Suggestions */}
-      <div style={{ display: 'flex', gap: '6px', padding: '8px 16px', overflowX: 'auto', borderTop: '1px solid rgba(91, 127, 255, 0.08)', whiteSpace: 'nowrap' }}>
+      <div style={{ display: 'flex', gap: '6px', padding: '8px 16px', overflowX: 'auto', borderTop: '1px solid var(--border-glow)', whiteSpace: 'nowrap' }}>
         {SUGGESTIONS.map((sug) => (
           <button 
             key={sug}
@@ -174,7 +174,7 @@ export default function DataChat({ datasetId }) {
       {/* Input form */}
       <form 
         onSubmit={(e) => { e.preventDefault(); handleSend(); }}
-        style={{ padding: '12px 16px', borderTop: '1px solid rgba(91, 127, 255, 0.12)', background: 'rgba(255, 255, 255, 0.5)', display: 'flex', gap: '8px', alignItems: 'center' }}
+        style={{ padding: '12px 16px', borderTop: '1px solid var(--border-glow)', background: '#FFFFFF', display: 'flex', gap: '8px', alignItems: 'center' }}
       >
         <input 
           type="text" 

@@ -6,6 +6,7 @@ from typing import Any
 import pandas as pd
 
 from app.services.analytics import dataset_metrics
+from app.services.forecasting import forecast
 
 
 _METRIC_WORDS = {
@@ -21,6 +22,7 @@ _GROUP_WORDS = {
     "customer": r"customer|client|account|user",
     "segment": r"segment|cohort|tier",
 }
+_IDENTIFIER_COLUMN = re.compile(r"(?:^|[^a-z0-9])(?:id|key|identifier|index|row number)(?:$|[^a-z0-9])", re.I)
 
 
 def _columns(frame: pd.DataFrame, pattern: str) -> list[str]:
@@ -28,7 +30,11 @@ def _columns(frame: pd.DataFrame, pattern: str) -> list[str]:
 
 
 def _numeric_columns(frame: pd.DataFrame) -> list[str]:
-    return [str(column) for column in frame.select_dtypes(include="number").columns]
+    return [
+        str(column)
+        for column in frame.select_dtypes(include="number").columns
+        if not _IDENTIFIER_COLUMN.search(str(column))
+    ]
 
 
 def _date_columns(frame: pd.DataFrame) -> list[str]:
@@ -38,20 +44,32 @@ def _date_columns(frame: pd.DataFrame) -> list[str]:
             found.append(str(column))
             continue
         if re.search(r"date|time|month|year", str(column), re.I):
-            parsed = pd.to_datetime(frame[column], errors="coerce")
+            parsed = pd.to_datetime(frame[column], format="mixed", errors="coerce")
             if parsed.notna().mean() >= 0.6:
                 found.append(str(column))
     return found
+
+
+def _monthly_totals(frame: pd.DataFrame, date_column: str, metric: str) -> pd.Series:
+    dates = pd.to_datetime(frame[date_column], format="mixed", errors="coerce")
+    values = pd.to_numeric(frame[metric], errors="coerce")
+    return (
+        pd.DataFrame({"period": dates.dt.to_period("M"), "value": values})
+        .dropna()
+        .groupby("period")["value"]
+        .sum()
+        .sort_index()
+    )
 
 
 def _choose_metric(frame: pd.DataFrame, question: str) -> str | None:
     numeric = _numeric_columns(frame)
     for key, pattern in _METRIC_WORDS.items():
         if re.search(pattern, question, re.I):
-            match = _columns(frame, pattern)
+            match = [column for column in numeric if re.search(pattern, column, re.I)]
             if match:
                 return match[0]
-            if key == "orders":
+            if key == "orders" and re.search(r"\bhow many\b|\bnumber of\b|\bcount of\b|\border count\b|\btransaction count\b", question, re.I):
                 return None
     return numeric[0] if numeric else None
 
@@ -121,14 +139,87 @@ def answer_question(frame: pd.DataFrame, question: str, history: list[dict[str, 
         evidence.append(_evidence("fields", fields))
         return {"answer": "The uploaded dataset contains these fields: " + ", ".join(fields) + ".", "evidence": evidence}
 
+    if re.search(r"\boutlier|unusual|anomal|spike", text):
+        metric = _choose_metric(frame, text)
+        if not metric:
+            return {"answer": "Unusual-value detection needs a numeric measure in the uploaded dataset.", "evidence": evidence}
+        values = pd.to_numeric(frame[metric], errors="coerce").dropna()
+        if len(values) < 4:
+            return {"answer": f"I need at least four valid {metric} values to apply the 1.5×IQR outlier check.", "evidence": evidence}
+        q1, q3 = values.quantile([0.25, 0.75])
+        spread = q3 - q1
+        lower, upper = float(q1 - 1.5 * spread), float(q3 + 1.5 * spread)
+        positions = [index for index, value in enumerate(values) if value < lower or value > upper]
+        found = [{"row": int(index + 2), "value": float(values.iloc[index])} for index in positions[:10]]
+        evidence.extend([
+            _evidence("outlier_count", len(positions), numeric_column=metric),
+            _evidence("iqr_bounds", {"lower": lower, "upper": upper}, numeric_column=metric),
+            _evidence("sample_outliers", found),
+        ])
+        if not positions:
+            return {"answer": f"No {metric} values exceeded the 1.5×IQR bounds ({_money(lower)} to {_money(upper)}).", "evidence": evidence}
+        rows = ", ".join(f"row {item['row']} ({_money(item['value'])})" for item in found)
+        return {
+            "answer": f"Flagged {len(positions)} unusual {metric} record(s) using the 1.5×IQR rule; examples: {rows}. This flags statistical extremes, not confirmed errors.",
+            "evidence": evidence,
+        }
+
+    if "business report" in text or "overall business performance" in text or "overall performance" in text:
+        numeric = _numeric_columns(frame)
+        totals = {
+            column: float(pd.to_numeric(frame[column], errors="coerce").sum())
+            for column in numeric
+        }
+        evidence.extend([
+            _evidence("numeric_totals", totals),
+            _evidence("missing_cells", metrics["missing_cells"]),
+            _evidence("duplicate_rows", metrics["duplicate_rows"]),
+        ])
+        summary = (
+            ", ".join(f"{key}={_money(value)}" for key, value in totals.items())
+            if totals else "not available"
+        )
+        return {
+            "answer": (
+                f"Dataset report: {metrics['rows']:,} records, {metrics['columns']:,} fields; "
+                f"numeric totals: {summary}. Data quality: {metrics['missing_cells']:,} missing cells "
+                f"and {metrics['duplicate_rows']:,} duplicate rows. These are descriptive statistics, "
+                "not causal conclusions."
+            ),
+            "evidence": evidence,
+        }
+
+    if "forecast" in text or "predict" in text:
+        dates = _date_columns(frame)
+        metric = _choose_metric(frame, text)
+        if not dates or not metric:
+            return {"answer": "Forecasting needs a usable date column and a numeric measure in the uploaded data.", "evidence": evidence}
+        try:
+            result = forecast(frame, dates[0], metric, 3 if "quarter" in text else 6)
+        except ValueError as exc:
+            return {"answer": str(exc), "evidence": evidence}
+        forecast_values = result["forecast"]
+        evidence.append(_evidence(
+            "forecast",
+            forecast_values,
+            date_column=result["date_column"],
+            numeric_column=result["target_column"],
+            frequency=result["frequency"],
+        ))
+        rendered = ", ".join(
+            f"{item['date'][:10]}={_money(item['value'])}" for item in forecast_values
+        )
+        return {
+            "answer": f"{result['method']} forecast for {metric} ({result['frequency']} periods): {rendered}. Prediction intervals are included in the evidence; this is a statistical projection, not a guarantee.",
+            "evidence": evidence,
+        }
+
     if ("best and worst month" in text or "best month" in text or "worst month" in text):
         date_column = _date_columns(frame)
         metric = _choose_metric(frame, text)
         if not date_column or not metric:
             return {"answer": "I need both a date column and a numeric measure to compare months.", "evidence": evidence}
-        dates = pd.to_datetime(frame[date_column[0]], errors="coerce")
-        values = pd.to_numeric(frame[metric], errors="coerce")
-        grouped = frame.assign(_date=dates, _metric=values).dropna(subset=["_date", "_metric"]).groupby(frame.assign(_date=dates)["_date"].dt.to_period("M"))["_metric"].sum()
+        grouped = _monthly_totals(frame, date_column[0], metric)
         if grouped.empty:
             return {"answer": "There are no valid monthly values to compare.", "evidence": evidence}
         best, worst = grouped.idxmax(), grouped.idxmin()
@@ -136,14 +227,24 @@ def answer_question(frame: pd.DataFrame, question: str, history: list[dict[str, 
         evidence.append(_evidence("worst_month", float(grouped.min()), period=str(worst), numeric_column=metric))
         return {"answer": f"{best} was the strongest month at {_money(grouped.max())}; {worst} was the weakest at {_money(grouped.min())}. This is a comparison, not proof of why the difference occurred.", "evidence": evidence}
 
+    if "last month" in text or "latest month" in text:
+        date_column = _date_columns(frame)
+        metric = _choose_metric(frame, text)
+        if not date_column or not metric:
+            return {"answer": "Latest-month performance needs a usable date column and a numeric measure.", "evidence": evidence}
+        monthly = _monthly_totals(frame, date_column[0], metric)
+        if monthly.empty:
+            return {"answer": "No valid dated numeric records were available for the latest month.", "evidence": evidence}
+        period, value = monthly.index[-1], float(monthly.iloc[-1])
+        evidence.append(_evidence("latest_month_total", value, period=str(period), numeric_column=metric))
+        return {"answer": f"The latest observed month is {period}, with {metric} totaling {_money(value)}. This reports the latest month present in the dataset, not necessarily the previous calendar month.", "evidence": evidence}
+
     if "monthly" in text or "month" in text or "trend" in text:
         date_column = _date_columns(frame)
         metric = _choose_metric(frame, text)
         if not date_column or not metric:
             return {"answer": "I cannot calculate a monthly trend because the dataset needs a usable date column and a numeric measure such as sales or revenue.", "evidence": evidence}
-        dates = pd.to_datetime(frame[date_column[0]], errors="coerce")
-        series = pd.to_numeric(frame[metric], errors="coerce")
-        trend = frame.assign(_date=dates, _metric=series).dropna(subset=["_date", "_metric"]).groupby(frame.assign(_date=dates)["_date"].dt.to_period("M"))["_metric"].sum()
+        trend = _monthly_totals(frame, date_column[0], metric)
         values = {str(period): float(value) for period, value in trend.items()}
         evidence.append(_evidence("monthly_totals", values, date_column=date_column[0], numeric_column=metric))
         if not values:
@@ -162,8 +263,8 @@ def answer_question(frame: pd.DataFrame, question: str, history: list[dict[str, 
         return {"answer": f"Average order value is {_money(value)}, calculated as {_money(total)} of {metric} divided by {denominator:,} orders.", "evidence": evidence}
 
     if "low profitability" in text or "profitability" in text or "profit margin" in text:
-        profit = _columns(frame, _METRIC_WORDS["profit"])
-        revenue = _columns(frame, _METRIC_WORDS["revenue"])
+        profit = [column for column in _numeric_columns(frame) if re.search(_METRIC_WORDS["profit"], column, re.I)]
+        revenue = [column for column in _numeric_columns(frame) if re.search(_METRIC_WORDS["revenue"], column, re.I)]
         group = _choose_group(frame, text)
         if not profit or not revenue or not group:
             return {"answer": "Profitability analysis is unavailable because the dataset needs profit, revenue, and a grouping field.", "evidence": evidence}
@@ -175,34 +276,45 @@ def answer_question(frame: pd.DataFrame, question: str, history: list[dict[str, 
         evidence.append(_evidence("lowest_margins", values, group_column=group))
         return {"answer": f"The lowest observed profitability by {group} is: " + ", ".join(f"{key}={value:.2f}%" for key, value in values.items()) + ".", "evidence": evidence}
 
-    if "opportunit" in text or "recommend three" in text or "improve revenue" in text:
+    if "opportunit" in text or "recommend three" in text or "improve revenue" in text or "focus on" in text:
         metric = _choose_metric(frame, "revenue")
         group = _choose_group(frame, text)
         if not metric or not group:
             return {"answer": "I cannot produce dataset-supported opportunities without a numeric business measure and a grouping field.", "evidence": evidence}
-        grouped = frame.groupby(group)[metric].sum().sort_values(ascending=False)
+        grouped = (
+            pd.DataFrame({group: frame[group], metric: pd.to_numeric(frame[metric], errors="coerce")})
+            .dropna(subset=[group, metric])
+            .groupby(group)[metric]
+            .sum()
+            .sort_values(ascending=False)
+        )
+        if grouped.empty:
+            return {"answer": f"No valid {metric} values could be grouped by {group}.", "evidence": evidence}
         top = grouped.head(3)
-        evidence.append(_evidence("top_opportunity_segments", {str(key): float(value) for key, value in top.items()}, group_column=group, numeric_column=metric))
-        return {"answer": f"Three evidence-based actions are: protect availability for {top.index[0]} ({_money(top.iloc[0])} {metric}), investigate why lower-ranked segments trail it, and target promotions or retention work at the largest underperforming segments. These are recommendations based on contribution, not guaranteed causal outcomes.", "evidence": evidence}
+        bottom = grouped.tail(1)
+        evidence.extend([
+            _evidence("top_opportunity_segments", {str(key): float(value) for key, value in top.items()}, group_column=group, numeric_column=metric),
+            _evidence("lowest_segment", {str(bottom.index[0]): float(bottom.iloc[0])}, group_column=group, numeric_column=metric),
+        ])
+        return {"answer": f"Based on observed {metric} totals, {top.index[0]} leads {group} ({_money(top.iloc[0])}) and {bottom.index[0]} is lowest ({_money(bottom.iloc[0])}). Prioritize the leader if the goal is to protect current contribution; investigate the lowest segment before investing. This is descriptive, not a causal recommendation.", "evidence": evidence}
 
     if "why did" in text and ("decrease" in text or "drop" in text or "declin" in text):
         metric = _choose_metric(frame, "revenue")
         dates = _date_columns(frame)
         if not metric or not dates:
             return {"answer": "I cannot investigate a decrease without a revenue-like numeric field and a date column.", "evidence": evidence}
-        values = frame.assign(_date=pd.to_datetime(frame[dates[0]], errors="coerce"), _metric=pd.to_numeric(frame[metric], errors="coerce")).dropna(subset=["_date", "_metric"]).sort_values("_date")
-        if len(values) < 2:
-            return {"answer": "There are not enough dated observations to compare a decrease.", "evidence": evidence}
-        first, last = float(values["_metric"].iloc[0]), float(values["_metric"].iloc[-1])
-        change = last - first
-        evidence.extend([_evidence("first_observation", first), _evidence("last_observation", last), _evidence("change", change)])
-        return {"answer": f"{metric} changed from {_money(first)} to {_money(last)}, a change of {_money(change)}. The data shows the direction and size of the change, but does not prove the business cause; compare periods, products, regions, and pricing data next.", "evidence": evidence}
-
-    if "overall business performance" in text or "overall performance" in text:
-        numeric = _numeric_columns(frame)
-        totals = {column: float(pd.to_numeric(frame[column], errors="coerce").sum()) for column in numeric}
-        evidence.append(_evidence("numeric_totals", totals))
-        return {"answer": f"Overall, the dataset contains {metrics['rows']:,} records and {metrics['columns']:,} fields. Numeric totals are: " + (", ".join(f"{key}={_money(value)}" for key, value in totals.items()) if totals else "not available") + f". Data quality includes {metrics['missing_cells']:,} missing cells and {metrics['duplicate_rows']:,} duplicates.", "evidence": evidence}
+        monthly = _monthly_totals(frame, dates[0], metric)
+        if len(monthly) < 2:
+            return {"answer": "There are not enough distinct months with valid numeric observations to compare a decrease.", "evidence": evidence}
+        previous, latest = float(monthly.iloc[-2]), float(monthly.iloc[-1])
+        change = latest - previous
+        evidence.extend([
+            _evidence("previous_period", previous, period=str(monthly.index[-2]), numeric_column=metric),
+            _evidence("latest_period", latest, period=str(monthly.index[-1]), numeric_column=metric),
+            _evidence("change", change),
+        ])
+        direction = "decreased" if change < 0 else "increased" if change > 0 else "was unchanged"
+        return {"answer": f"Monthly {metric} {direction} from {_money(previous)} in {monthly.index[-2]} to {_money(latest)} in {monthly.index[-1]} (change: {_money(change)}). The data shows what changed, not the business cause.", "evidence": evidence}
 
     if "compare" in text:
         metric = _choose_metric(frame, text)
@@ -232,7 +344,10 @@ def answer_question(frame: pd.DataFrame, question: str, history: list[dict[str, 
         metric = _choose_metric(frame, text)
         if not metric:
             return {"answer": "No numeric column is available for that total.", "evidence": evidence}
-        value = float(pd.to_numeric(frame[metric], errors="coerce").sum())
+        values = pd.to_numeric(frame[metric], errors="coerce").dropna()
+        if values.empty:
+            return {"answer": f"No valid numeric values were found in {metric}.", "evidence": evidence}
+        value = float(values.sum())
         evidence.append(_evidence("total", value, numeric_column=metric))
         return {"answer": f"Total {metric} is {_money(value)}, calculated by summing the uploaded records.", "evidence": evidence}
 
@@ -240,7 +355,10 @@ def answer_question(frame: pd.DataFrame, question: str, history: list[dict[str, 
         metric = _choose_metric(frame, text)
         if not metric:
             return {"answer": "No numeric column is available for that average.", "evidence": evidence}
-        value = float(pd.to_numeric(frame[metric], errors="coerce").mean())
+        values = pd.to_numeric(frame[metric], errors="coerce").dropna()
+        if values.empty:
+            return {"answer": f"No valid numeric values were found in {metric}.", "evidence": evidence}
+        value = float(values.mean())
         evidence.append(_evidence("average", value, numeric_column=metric))
         return {"answer": f"Average {metric} is {_money(value)} ({metric}={_money(value)}), calculated across the uploaded records.", "evidence": evidence}
 

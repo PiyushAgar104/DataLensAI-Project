@@ -1,161 +1,40 @@
 # DataLensAI
 
-DataLensAI is a React/Vite analytics frontend backed by a modular FastAPI service. It accepts CSV, XLSX/XLS, JSON, and tabular PDF uploads, profiles real records, provides dataset-scoped analytics and natural-language analysis, supports AutoML/forecasting services, and includes the UPI payment submission/admin-review workflow.
+DataLensAI is an upload-first analytics app built with React, Vite, and FastAPI. Upload a CSV or Excel workbook to see a dataset profile, data-quality checks, calculated metrics, trends, grounded recommendations, and a dataset question interface.
 
-## Project structure
+## Run locally
 
-```text
-.
-├── backend/
-│   ├── app/
-│   │   ├── main.py
-│   │   ├── config.py
-│   │   ├── schemas.py
-│   │   └── services/
-│   ├── tests/
-│   ├── requirements.txt
-│   └── .env.example
-├── public/
-│   └── upi-qr.jpg
-├── src/
-│   ├── components/
-│   ├── dashboard/
-│   ├── sections/
-│   └── services/api.js
-├── package.json
-├── vite.config.js
-├── .env.example
-└── README.md
-```
-
-## Requirements
-
-- Node.js 18 or newer
-- Python 3.10 or newer
-- A configured merchant UPI ID for amount-prefilled UPI QR generation
-- Python's built-in SQLite support
-
-## Local setup
-
-### Backend
-
-From the repository root in PowerShell:
-
-```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r backend\requirements.txt
-Copy-Item backend\.env.example backend\.env
-python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
-```
-
-Set real deployment values in `backend\.env`. Never commit that file. `ADMIN_TOKEN` and `MERCHANT_UPI_ID` are server-side values and must not be placed in frontend environment variables.
-
-### Frontend
-
-In a second terminal:
+Requirements: Node.js 18+ and Python 3.10+.
 
 ```powershell
 npm install
-$env:VITE_API_URL = "http://localhost:8000"
-npm run dev -- --host 127.0.0.1 --port 5173
+pip install -r backend\requirements.txt
+python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
-Open the URL printed by Vite. If the frontend uses another port, include that origin in backend `ALLOWED_ORIGINS`.
+In another terminal, run `npm run dev`. The Vite development build uses `http://localhost:8000` for the API by default. Set `VITE_API_BASE_URL` only when the API is hosted at a separate origin.
 
-### Authentication and database setup
+## Environment
 
-The backend owns authentication. It stores users, sessions, password-reset tokens, payments, and dataset ownership in `backend/data/datalensai.db` using SQLAlchemy and Python's built-in SQLite driver. All required tables are created automatically at startup; `backend/migrations/001_auth.sql` documents the schema. MongoDB is optional and is used only if a deployment explicitly configures it for document history.
+| Variable | Purpose |
+|---|---|
+| `VITE_API_BASE_URL` | Optional API origin. Leave empty when the API is served on the same origin. |
+| `ALLOWED_ORIGINS` | Comma-separated frontend origins when the API is hosted separately. |
+| `MAX_UPLOAD_BYTES` | Upload limit in bytes; defaults to 50 MiB. |
+| `DATASET_TTL_SECONDS` | Lifetime of the temporary in-memory dataset cache; defaults to one hour. |
 
-The frontend never receives database credentials. Sessions are opaque, hashed server-side, and sent to the browser only as HttpOnly cookies.
+Copy `.env.example` and `backend/.env.example` if you need local overrides. No account, external AI key, or database is required.
 
-For Google OAuth, create an OAuth 2.0 Web application client in Google Cloud Console. Set the deployed frontend URL as the JavaScript origin and the deployed backend callback as the redirect URI. Configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FRONTEND_PUBLIC_URL`, and `BACKEND_PUBLIC_URL` only in the backend environment. Google scopes are `openid email profile`.
+## Deployment and data handling
 
-## Configuration
+The Vercel configuration routes `/api/*` to `api/index.py`. For a same-origin Vercel deployment, leave `VITE_API_BASE_URL` empty; for a separately hosted API, set it to that API's HTTPS origin and configure `ALLOWED_ORIGINS`.
 
-`.env.example` contains variable names only. Copy the relevant template to a local environment file and provide values there:
+Uploaded file contents are processed by the API and held temporarily in memory for Copilot and forecast requests. Serverless instances can restart or route later requests elsewhere, so those follow-up requests may ask you to upload again. There is no persistent dataset history. The five-analysis browser limit is stored in `localStorage` and is a convenience limit, not a secure quota.
 
-| Variable | Used by | Purpose |
-|---|---|---|
-| `VITE_API_URL` | Frontend | FastAPI base URL |
-| `APP_NAME` | Backend | API application name |
-| `ALLOWED_ORIGINS` | Backend | Comma-separated browser origins |
-| `MAX_UPLOAD_BYTES` | Backend | Maximum upload batch size |
-| `DATASET_TTL_SECONDS` | Backend | In-memory dataset lifetime |
-| `LLM_API_KEY` / `LLM_MODEL` | Backend | Optional provider configuration |
-| `ADMIN_TOKEN` | Backend | Admin review authentication |
-| `MERCHANT_UPI_ID` | Backend | Merchant UPI ID for dynamic payment intents |
-| `DATABASE_PATH` | Backend | SQLite payment database path |
-| `PAYMENT_SCREENSHOT_DIR` | Backend | Payment screenshot storage |
-| `ADMIN_SESSION_TTL_SECONDS` | Backend | Admin session lifetime |
-| `DATABASE_URL` / `DATABASE_PATH` | Backend | Local SQLite database location |
-| `MONGODB_URL` / `MONGODB_DATABASE` | Backend | Optional MongoDB connection for document history |
-| `SESSION_COOKIE_NAME` / `SESSION_TTL_SECONDS` | Backend | HttpOnly session configuration |
-| `PASSWORD_RESET_TTL_SECONDS` | Backend | Reset-token lifetime |
-| `FRONTEND_PUBLIC_URL` / `BACKEND_PUBLIC_URL` | Backend | Public URLs used by redirects and OAuth |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Backend | Google OAuth server credentials |
-| `GOOGLE_OAUTH_SCOPES` | Backend | OAuth scopes |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL` | Backend | Password-reset email delivery |
-| `DATASET_STORAGE_DIR` | Backend | Persistent uploaded dataset files |
-
-The backend creates the SQLite schema automatically at startup, including `payments` and `admin_sessions` tables. Runtime database files and screenshots are intentionally excluded from source control and the handoff archive.
-
-## Payment workflow
-
-The customer selects a configured plan, scans the amount-prefilled UPI intent, and submits a payment reference. The record remains `PENDING` until an authenticated administrator verifies it. A receipt number and final PDF acknowledgement are generated only after the record becomes `PAID`; pending or rejected submissions cannot download a receipt.
-
-## Validation
+## Checks
 
 ```powershell
 python -m pytest backend\tests -q
+npm run test:usage
 npm run build
 ```
-
-The backend health check is `GET /health`. The frontend build output is generated in `dist/` and is not included in the source handoff archive.
-
-## Deployment notes
-
-- Deploy the frontend as a Vite static site and set `VITE_API_URL` to the deployed FastAPI URL.
-- Deploy the backend with `python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT` or the equivalent platform command.
-- Persist the configured SQLite database path and payment screenshot directory.
-- Configure CORS with the deployed frontend origin.
-- Keep all secrets in the hosting provider's secret/environment manager.
-
-### Render backend
-
-Use the repository root as the service directory. Build with `pip install -r backend\requirements.txt` and start with:
-
-```text
-python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT
-```
-
-Set `FRONTEND_PUBLIC_URL`, `BACKEND_PUBLIC_URL`, `ALLOWED_ORIGINS`, Google OAuth secrets, SMTP values, and the existing payment/LLM values in Render's environment settings. Attach a persistent disk for `backend/data` and `DATASET_STORAGE_DIR` if SQLite data and uploaded files must survive redeployments.
-
-### Vercel frontend
-
-Set the project root to the repository root, build command to `npm run build`, and output directory to `dist`. Set `VITE_API_URL` to the Render backend URL. Ensure the backend allows the exact Vercel origin in `ALLOWED_ORIGINS`.
-
-### Google OAuth configuration
-
-These values cannot be finalized until the actual deployment domains exist:
-
-```text
-Google OAuth Configuration:
-
-Authorized JavaScript origins:
-[PENDING: deployed Vercel frontend URL]
-
-Authorized redirect URIs:
-[PENDING: deployed FastAPI callback URL]/api/auth/google/callback
-
-Required OAuth scopes:
-openid email profile
-
-Google OAuth Client ID:
-GOOGLE_CLIENT_ID
-
-Google OAuth Client Secret:
-GOOGLE_CLIENT_SECRET
-```
-
-The callback route implemented by the backend is `GET /api/auth/google/callback`. Do not enter localhost URLs in the production OAuth client.

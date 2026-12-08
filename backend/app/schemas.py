@@ -30,13 +30,17 @@ class DatasetProfile(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     insights: list[dict[str, Any]] = Field(default_factory=list)
     business_metrics: dict[str, Any] = Field(default_factory=dict)
-    analysis_credits_remaining: int | None = None
-    plan_name: str | None = None
+    visualizations: dict[str, Any] = Field(default_factory=dict)
+    filter_options: dict[str, list[str]] = Field(default_factory=dict)
+    worksheets: list[str] = Field(default_factory=list)
+    selected_worksheet: str | None = None
 
 
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
     history: list[dict[str, Any]] = Field(default_factory=list, max_length=20)
+    filters: dict[str, Any] = Field(default_factory=dict)
+    worksheet: str | None = None
 
 
 class ChatResponse(BaseModel):
@@ -48,6 +52,13 @@ class ForecastRequest(BaseModel):
     date_column: str | None = None
     target_column: str | None = None
     periods: int = Field(default=6, ge=1, le=52)
+    filters: dict[str, Any] = Field(default_factory=dict)
+    worksheet: str | None = None
+
+
+class DatasetFilterRequest(BaseModel):
+    filters: dict[str, Any] = Field(default_factory=dict)
+    worksheet: str | None = None
 
 
 class AutoMLRequest(BaseModel):

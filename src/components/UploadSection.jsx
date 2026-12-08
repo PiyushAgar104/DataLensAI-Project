@@ -1,8 +1,12 @@
 import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Upload, FileText, CheckCircle2, Play, Sparkles } from 'lucide-react';
-import confetti from 'canvas-confetti';
-import { uploadDataset } from '../services/api';
+import { profileDataset, uploadDataset } from '../services/api';
+import {
+  ANALYSIS_LIMIT,
+  readAnalysisCount,
+  recordSuccessfulAnalysis,
+} from '../services/analysisUsage';
 
 const splitCSVLine = (line, delimiter) => {
   const result = [];
@@ -274,7 +278,14 @@ const parseCSVData = (text, name, size) => {
   }
 };
 
-export default function UploadSection({ onUploadComplete, onUploadStart }) {
+export default function UploadSection({
+  onUploadComplete,
+  onUploadStart,
+  analysisCount = 0,
+  usageReady = false,
+  usageError = '',
+  onUsageChange,
+}) {
   const [dragActive, setDragActive] = useState(false);
   const [uploadState, setUploadState] = useState('idle'); 
   const [progress, setProgress] = useState(0);
@@ -286,17 +297,29 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
   const uploadSequence = useRef(0);
   const uploadController = useRef(null);
   const transitionTimer = useRef(null);
+  const uploadInProgress = useRef(false);
+  const conversionSubmitted = useRef(false);
+  const worksheetSequence = useRef(0);
+  const [worksheetLoading, setWorksheetLoading] = useState(false);
+  const [worksheetError, setWorksheetError] = useState('');
+  const getCurrentAnalysisCount = () => {
+    try {
+      return readAnalysisCount();
+    } catch {
+      setUploadError('Browser storage is unavailable. Enable local storage to use the analysis limit.');
+      return null;
+    }
+  };
 
   const sources = [
     { name: 'CSV', icon: FileText },
     { name: 'Excel', icon: FileText },
-    { name: 'JSON', icon: FileText },
-    { name: 'PDF', icon: FileText },
   ];
 
   const handleDrag = (e) => {
     e.preventDefault();
     e.stopPropagation();
+    if (!usageReady || usageError || analysisCount >= ANALYSIS_LIMIT) return;
     if (e.type === 'dragenter' || e.type === 'dragover') {
       setDragActive(true);
     } else if (e.type === 'dragleave') {
@@ -305,33 +328,56 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
   };
 
   const startIngestionProcess = async (files) => {
+    if (uploadInProgress.current || uploadState !== 'idle') return;
     const selectedFiles = Array.from(files);
     if (selectedFiles.length < 1) return;
+    if (!usageReady) {
+      setUploadError('Checking the analysis limit. Please try again in a moment.');
+      return;
+    }
+    if (usageError) {
+      setUploadError(usageError);
+      return;
+    }
+    const currentCount = getCurrentAnalysisCount();
+    if (currentCount === null) return;
+    if (currentCount >= ANALYSIS_LIMIT) {
+      setUploadError(`You have used all ${ANALYSIS_LIMIT} analyses available in this browser.`);
+      return;
+    }
     if (selectedFiles.length > 5) {
-      window.alert('Upload limit exceeded. You can upload a maximum of 5 files at a time.');
+      setUploadError('Upload limit exceeded. You can upload a maximum of 5 files at a time.');
       return;
     }
     const sequence = ++uploadSequence.current;
     uploadController.current?.abort();
     window.clearTimeout(transitionTimer.current);
     uploadController.current = new AbortController();
+    uploadInProgress.current = true;
+    conversionSubmitted.current = false;
+    setWorksheetError('');
     setUploadError('');
     onUploadStart?.();
     setActiveProfile(null);
     setFileDetails(null);
     const name = selectedFiles.map((file) => file.name).join(', ');
     const size = selectedFiles.reduce((total, file) => total + file.size, 0);
+    const formattedSize = size < 1024 * 1024
+      ? `${(size / 1024).toFixed(1)} KB`
+      : `${(size / (1024 * 1024)).toFixed(2)} MB`;
+    const formats = [...new Set(selectedFiles.map((file) => file.name.split('.').pop().toUpperCase()))];
     setUploadState('progress');
     setProgress(20);
-    setFileDetails({ name, count: selectedFiles.length, size: (size / (1024 * 1024)).toFixed(2) + ' MB' });
+    setFileDetails({ name, count: selectedFiles.length, size: formattedSize, format: formats.join(' / ') });
     try {
-      setUploadState('validate');
-      const profile = await uploadDataset(selectedFiles, uploadController.current.signal);
+      const profile = await uploadDataset(selectedFiles, uploadController.current.signal, setProgress);
       if (sequence !== uploadSequence.current) return;
+      uploadInProgress.current = false;
       setActiveProfile(profile);
       setFileDetails({
         name,
-        size: (size / (1024 * 1024)).toFixed(2) + ' MB',
+        size: formattedSize,
+        format: formats.join(' / '),
         rows: profile.rows,
         columns: profile.columns_count,
         qualityScore: profile.quality_score,
@@ -342,12 +388,47 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
       transitionTimer.current = window.setTimeout(() => {
         if (sequence !== uploadSequence.current) return;
         setUploadState('preview');
-        confetti({ particleCount: 80, spread: 60, origin: { y: 0.8 }, colors: ['#5B7FFF', '#7B61FF', '#00D9FF'] });
       }, 400);
     } catch (error) {
+      uploadInProgress.current = false;
       if (sequence !== uploadSequence.current || error.name === 'AbortError') return;
       setUploadState('idle');
       setUploadError(error.message || 'Upload failed. Please try again.');
+    }
+  };
+
+  const selectWorksheet = async (worksheet) => {
+    const sequence = ++worksheetSequence.current;
+    setWorksheetLoading(true);
+    setWorksheetError('');
+    try {
+      const profile = await profileDataset(activeProfile.dataset_id, {}, worksheet);
+      if (sequence !== worksheetSequence.current) return;
+      setActiveProfile(profile);
+      setFileDetails((details) => ({
+        ...details,
+        rows: profile.rows,
+        columns: profile.columns_count,
+        qualityScore: profile.quality_score,
+        healthScore: profile.quality_score,
+      }));
+    } catch (error) {
+      if (sequence === worksheetSequence.current) setWorksheetError(error.message);
+    } finally {
+      if (sequence === worksheetSequence.current) setWorksheetLoading(false);
+    }
+  };
+
+  const convertToInsights = () => {
+    if (!activeProfile || conversionSubmitted.current || worksheetLoading) return;
+    conversionSubmitted.current = true;
+    try {
+      const count = recordSuccessfulAnalysis();
+      onUsageChange?.(activeProfile, count);
+      onUploadComplete(activeProfile);
+    } catch (error) {
+      conversionSubmitted.current = false;
+      setUploadError(error.message || 'Unable to record this analysis in browser storage.');
     }
   };
 
@@ -372,6 +453,16 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
   };
 
   const triggerUploadClick = () => {
+    if (!usageReady || usageError) {
+      setUploadError(usageError || 'Checking the analysis limit. Please try again in a moment.');
+      return;
+    }
+    const currentCount = getCurrentAnalysisCount();
+    if (currentCount === null) return;
+    if (currentCount >= ANALYSIS_LIMIT) {
+      setUploadError(`You have used all ${ANALYSIS_LIMIT} analyses available in this browser.`);
+      return;
+    }
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
       fileInputRef.current.click();
@@ -398,12 +489,12 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
                 padding: '8px 14px',
                 fontSize: '0.8rem',
                 cursor: 'pointer',
-                background: isActive ? 'rgba(37, 99, 235, 0.12)' : 'rgba(255, 255, 255, 0.55)',
+                background: isActive ? 'var(--accent-soft)' : 'var(--bg-card)',
                 borderColor: isActive ? 'var(--primary)' : 'var(--border-glow)',
                 color: isActive ? 'var(--primary)' : 'var(--text-secondary)',
                 borderRadius: '8px',
                 transition: 'all 0.2s',
-                boxShadow: isActive ? '0 4px 12px rgba(91, 127, 255, 0.15)' : 'none'
+                boxShadow: isActive ? '0 3px 9px rgba(101, 88, 232, 0.12)' : 'none'
               }}
             >
               <Icon size={14} className={isActive ? 'glow-cyan' : ''} />
@@ -426,7 +517,7 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
             onDrop={handleDrop}
             className={`glass-card ${dragActive ? 'pipeline-flow' : ''}`}
             style={{
-              border: '1.5px dashed rgba(91, 127, 255, 0.35)',
+              border: '1.5px dashed rgba(101, 88, 232, 0.32)',
               borderRadius: '16px',
               padding: '50px 30px',
               textAlign: 'center',
@@ -441,11 +532,12 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
               type="file"
               style={{ display: 'none' }}
               onChange={handleFileSelect}
-              accept=".csv,.xlsx,.xls,.json,.pdf"
+              accept=".csv,.xls,.xlsx"
               multiple
+              disabled={!usageReady || Boolean(usageError) || analysisCount >= ANALYSIS_LIMIT}
             />
             
-            <div style={{ display: 'inline-flex', padding: '12px', borderRadius: '8px', background: 'rgba(91, 127, 255, 0.1)', border: '1px solid rgba(91, 127, 255, 0.25)', marginBottom: '16px' }}>
+            <div style={{ display: 'inline-flex', padding: '12px', borderRadius: '8px', background: 'rgba(101, 88, 232, 0.1)', border: '1px solid rgba(101, 88, 232, 0.22)', marginBottom: '16px' }}>
               <Upload size={28} className="glow-cyan" />
             </div>
             
@@ -454,7 +546,7 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
             </h3>
             
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '20px', maxWidth: '400px', margin: '0 auto 20px auto' }}>
-              Drop local files or select {selectedSource} integration channels. Data is SOC-2 encrypted.
+              Drop CSV or Excel files (.xls, .xlsx) or select {selectedSource} files. Analyze the actual data without an account.
             </p>
             {uploadError && (
               <p role="alert" style={{ color: 'var(--neon-red)', fontSize: '0.82rem', margin: '0 auto 16px', maxWidth: '520px' }}>
@@ -482,9 +574,9 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
             style={{ padding: '30px', textAlign: 'center', borderRadius: '16px' }}
           >
             <Upload size={28} className="glow-cyan" style={{ animation: 'spin 3s linear infinite', marginBottom: '12px', color: 'var(--neon-cyan)' }} />
-            <h3 style={{ fontSize: '1.1rem', marginBottom: '6px', color: 'var(--text-primary)' }}>Streaming Data Ingestion</h3>
+            <h3 style={{ fontSize: '1.1rem', marginBottom: '6px', color: 'var(--text-primary)' }}>Analyzing dataset</h3>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', marginBottom: '20px' }}>
-              Ingesting <code style={{ color: 'var(--neon-cyan)', fontFamily: 'var(--font-mono)' }}>{fileDetails?.name}</code> into Memory Cache...
+              Processing <code style={{ color: 'var(--neon-cyan)', fontFamily: 'var(--font-mono)' }}>{fileDetails?.name}</code>...
             </p>
             <div style={{ width: '100%', height: '6px', background: 'rgba(0, 0, 0, 0.05)', borderRadius: '3px', overflow: 'hidden', maxWidth: '360px', margin: '0 auto' }}>
               <div 
@@ -512,7 +604,7 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
             <CheckCircle2 size={28} className="glow-cyan" style={{ marginBottom: '12px', color: 'var(--neon-cyan)' }} />
             <h3 style={{ fontSize: '1.1rem', marginBottom: '6px', color: 'var(--text-primary)' }}>Schema Validation Active</h3>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
-              Running dimensions mapping and relational validations...
+              Checking file structure, column types, and data quality...
             </p>
           </motion.div>
         )}
@@ -526,7 +618,7 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
             <Sparkles size={28} className="glow-violet" style={{ marginBottom: '12px', color: 'var(--neon-violet)' }} />
             <h3 style={{ fontSize: '1.1rem', marginBottom: '6px', color: 'var(--text-primary)' }}>DataLensAI Engine Processing</h3>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
-              Running outlier profiling, regression forecasts, and anomaly isolation forests...
+              Summarizing dataset metrics, trends, and data-quality signals...
             </p>
           </motion.div>
         )}
@@ -554,9 +646,12 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
                   uploadSequence.current += 1;
                   uploadController.current?.abort();
                   window.clearTimeout(transitionTimer.current);
+                  conversionSubmitted.current = false;
+                  worksheetSequence.current += 1;
                   setActiveProfile(null);
                   setFileDetails(null);
                   setProgress(0);
+                  setWorksheetError('');
                   setUploadState('idle');
                 }}
                 style={{ padding: '6px 12px', fontSize: '0.8rem', borderRadius: '6px' }}
@@ -565,12 +660,30 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
               </button>
             </div>
 
+            {activeProfile?.worksheets?.length > 1 && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                Worksheet
+                <select
+                  className="glass-input"
+                  value={activeProfile.selected_worksheet || ''}
+                  onChange={(event) => selectWorksheet(event.target.value)}
+                  disabled={worksheetLoading}
+                >
+                  {activeProfile.worksheets.map((worksheet) => (
+                    <option key={worksheet} value={worksheet}>{worksheet}</option>
+                  ))}
+                </select>
+                {worksheetLoading && <span role="status">Processing worksheet…</span>}
+              </label>
+            )}
+            {worksheetError && <p role="alert" style={{ color: 'var(--neon-red)', fontSize: '0.78rem', marginBottom: '12px' }}>{worksheetError}</p>}
+
             {/* Ingestion cards */}
             <div className="grid-cols-4" style={{ marginBottom: '16px' }}>
               <div className="glass-card" style={{ padding: '12px', background: 'rgba(255,255,255,0.45)', borderRadius: '8px', border: '1px solid var(--border-glow)' }}>
                 <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Size / Format</span>
                 <div style={{ fontSize: '1rem', fontWeight: 'bold', marginTop: '4px', fontFamily: 'var(--font-mono)' }}>
-                  {fileDetails?.size} <span style={{ fontSize: '0.7rem', color: 'var(--neon-cyan)' }}>CSV</span>
+                  {fileDetails?.size} <span style={{ fontSize: '0.7rem', color: 'var(--neon-cyan)' }}>{fileDetails?.format}</span>
                 </div>
               </div>
               <div className="glass-card" style={{ padding: '12px', background: 'rgba(255,255,255,0.45)', borderRadius: '8px', border: '1px solid var(--border-glow)' }}>
@@ -582,35 +695,72 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
               <div className="glass-card" style={{ padding: '12px', background: 'rgba(255,255,255,0.45)', borderRadius: '8px', border: '1px solid var(--border-glow)' }}>
                 <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Data Quality Score</span>
                 <div style={{ fontSize: '1rem', fontWeight: 'bold', color: 'var(--neon-cyan)', marginTop: '4px', fontFamily: 'var(--font-mono)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  {fileDetails?.qualityScore}% <span style={{ fontSize: '0.65rem', padding: '1px 4px', background: 'rgba(91,127,255,0.15)', borderRadius: '4px' }}>OK</span>
+                  {fileDetails?.qualityScore}% <span style={{ fontSize: '0.65rem', padding: '1px 4px', background: 'rgba(36, 155, 117, 0.12)', color: 'var(--neon-emerald)', borderRadius: '4px' }}>OK</span>
                 </div>
               </div>
               <div className="glass-card" style={{ padding: '12px', background: 'rgba(255,255,255,0.45)', borderRadius: '8px', border: '1px solid var(--border-glow)' }}>
                 <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Data Health Index</span>
                 <div style={{ fontSize: '1rem', fontWeight: 'bold', color: 'var(--neon-gold)', marginTop: '4px', fontFamily: 'var(--font-mono)' }}>
-                  {fileDetails?.healthScore}.4 / 100
+                  {Number(fileDetails?.healthScore ?? 0).toFixed(1)} / 100
                 </div>
               </div>
             </div>
 
-            {/* AI smart-clean logs */}
-            <div className="glass-card" style={{ padding: '12px', background: 'rgba(91, 127, 255, 0.06)', borderColor: 'rgba(91, 127, 255, 0.2)', borderRadius: '8px', marginBottom: '20px' }}>
+            {/* Upload analysis reports observed data issues; it does not modify source records. */}
+            <div className="glass-card" style={{ padding: '12px', background: 'rgba(101, 88, 232, 0.05)', borderColor: 'rgba(101, 88, 232, 0.18)', borderRadius: '8px', marginBottom: '20px' }}>
               <h4 style={{ fontSize: '0.8rem', color: 'var(--neon-gold)', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px', fontWeight: 'bold' }}>
                 <Sparkles size={12} className="glow-violet" />
-                AI Smart-Clean Applied (3 Anomaly Corrections)
+                Dataset checks (source records unchanged)
               </h4>
               <ul style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', paddingLeft: '16px', lineHeight: '1.5' }}>
-                <li>Filled 28 missing records in <code style={{ color: 'var(--text-primary)' }}>Customer_Country</code>.</li>
-                <li>Isolated 3 outlier spikes (exceeding 4σ variance) in <code style={{ color: 'var(--text-primary)' }}>Sales_Revenue</code>.</li>
-                <li>Standardized timezone format mappings to UTC.</li>
+                <li>{activeProfile?.missing_cells ?? 0} missing cell(s) detected.</li>
+                <li>{activeProfile?.duplicate_rows ?? 0} duplicate row(s) detected.</li>
+                <li>{activeProfile?.business_metrics?.outlier_count == null
+                  ? 'Outlier analysis is unavailable for this dataset.'
+                  : `${activeProfile.business_metrics.outlier_count} potential outlier(s) detected; none were removed.`}</li>
               </ul>
+            </div>
+
+            <div className="glass-card" style={{ padding: '12px', marginBottom: '18px', overflow: 'hidden' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '10px', marginBottom: '10px' }}>
+                <h4 style={{ fontSize: '0.8rem', color: 'var(--text-primary)' }}>Dataset preview</h4>
+                <span style={{ fontSize: '0.68rem', color: 'var(--text-secondary)' }}>First 5 of {activeProfile?.rows?.toLocaleString()} rows</span>
+              </div>
+              <div style={{ overflowX: 'auto', maxHeight: '220px', border: '1px solid var(--border-glow)', borderRadius: '8px' }}>
+                <table style={{ borderCollapse: 'collapse', minWidth: '100%', width: 'max-content', fontSize: '0.7rem', textAlign: 'left' }}>
+                  <thead>
+                    <tr>
+                      {(activeProfile?.columns || []).map((column) => (
+                        <th key={column.name} style={{ position: 'sticky', top: 0, background: 'var(--bg-card)', padding: '8px 10px', borderBottom: '1px solid var(--border-glow)', color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
+                          <span>{column.name}</span>
+                          <span style={{ display: 'block', marginTop: '3px', color: 'var(--text-muted)', fontSize: '0.62rem', fontWeight: 'normal' }}>
+                            {column.type} · {column.missing} missing
+                          </span>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(activeProfile?.preview || []).slice(0, 5).map((row, rowIndex) => (
+                      <tr key={rowIndex}>
+                        {(activeProfile?.columns || []).map((column) => (
+                          <td key={column.name} style={{ padding: '7px 10px', borderBottom: '1px solid var(--border-glow)', color: 'var(--text-secondary)', whiteSpace: 'nowrap', maxWidth: '240px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {row[column.name] == null ? '—' : String(row[column.name])}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
               <button 
                 type="button" 
                 className="btn-primary" 
-                onClick={() => onUploadComplete(activeProfile)}
+                onClick={convertToInsights}
+                disabled={worksheetLoading}
                 style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '10px 20px', fontSize: '0.82rem', borderRadius: '8px' }}
               >
                 <Play size={14} fill="#ffffff" stroke="none" />

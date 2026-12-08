@@ -1,6 +1,11 @@
 {
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "functions": {
+    "api/index.py": {
+      "excludeFiles": "{node_modules/**,dist/**,src/**,public/**,backend/tests/**,tests/**,.pytest_cache/**,**/__pycache__/**,**/*.pyc,**/*.pyo}"
+    }
+  },
   "rewrites": [
     {
       "source": "/health",

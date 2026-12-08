@@ -12,9 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.schemas import AutoMLRequest, ChatRequest, ChatResponse, DatasetFilterRequest, DatasetProfile, ForecastRequest
 from app.services.analyst import answer_question
-from app.services.automl import train_model
-from app.services.forecasting import forecast
-from app.services.ingestion import read_dataset
+from app.services.ingestion import OptionalDependencyError, read_dataset
 from app.services.profiling import profile_frame
 
 app = FastAPI(title=settings.app_name, version="1.0.0")
@@ -161,6 +159,8 @@ async def upload_dataset(
 
         frame = pd.concat(frames, ignore_index=True, sort=False)
         profile = profile_frame(dataset_id, ", ".join(filenames), frame)
+    except OptionalDependencyError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -209,6 +209,8 @@ def dataset_chat(dataset_id: str, request: ChatRequest) -> ChatResponse:
 @app.post("/api/datasets/{dataset_id}/forecast")
 def dataset_forecast(dataset_id: str, request: ForecastRequest) -> dict[str, Any]:
     try:
+        from app.services.forecasting import forecast
+
         return forecast(
             _apply_filters(_get_worksheet_frame(dataset_id, request.worksheet)[0], request.filters),
             request.date_column,
@@ -221,12 +223,16 @@ def dataset_forecast(dataset_id: str, request: ForecastRequest) -> dict[str, Any
 
 @app.post("/api/datasets/{dataset_id}/automl")
 def dataset_automl(dataset_id: str, request: AutoMLRequest) -> dict[str, Any]:
+    frame = _get_dataset(dataset_id)
     try:
-        return train_model(
-            _get_dataset(dataset_id),
-            request.task,
-            request.target_column,
-            request.test_size,
-        )
+        from app.services.automl import train_model
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="AutoML is unavailable in this deployment because the optional scikit-learn dependency is not installed.",
+        ) from exc
+
+    try:
+        return train_model(frame, request.task, request.target_column, request.test_size)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

@@ -44,14 +44,14 @@ def _date_columns(frame: pd.DataFrame) -> list[str]:
             found.append(str(column))
             continue
         if re.search(r"date|time|month|year", str(column), re.I):
-            parsed = pd.to_datetime(frame[column], errors="coerce")
+            parsed = pd.to_datetime(frame[column], format="mixed", errors="coerce")
             if parsed.notna().mean() >= 0.6:
                 found.append(str(column))
     return found
 
 
 def _monthly_totals(frame: pd.DataFrame, date_column: str, metric: str) -> pd.Series:
-    dates = pd.to_datetime(frame[date_column], errors="coerce")
+    dates = pd.to_datetime(frame[date_column], format="mixed", errors="coerce")
     values = pd.to_numeric(frame[metric], errors="coerce")
     return (
         pd.DataFrame({"period": dates.dt.to_period("M"), "value": values})

@@ -1,11 +1,14 @@
 import uuid
 
+import httpx
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.main import app
 from app.config import settings
 from app.auth import get_current_user
+from fastapi.security import HTTPAuthorizationCredentials
 from app import auth_database
 from app import main as main_module
 
@@ -14,24 +17,105 @@ client = TestClient(app)
 
 
 def test_cors_origins_include_configured_frontend(monkeypatch):
-    monkeypatch.setattr(settings, "allowed_origins", "https://api.example.test")
-    monkeypatch.setattr(settings, "frontend_public_url", "https://app.example.test")
+    monkeypatch.setattr(settings, "allowed_origins", "https://app.example.test,https://preview.example.test")
 
-    assert settings.cors_origins == ["https://api.example.test", "https://app.example.test"]
+    assert settings.cors_origins == ["https://app.example.test", "https://preview.example.test"]
 
 
 @pytest.fixture(autouse=True)
-def authenticated_test_user():
-    user = auth_database.create_user(
-        "Test User",
-        f"test-{uuid.uuid4().hex}@example.com",
-        "TestPassword1",
+def authenticated_test_user(monkeypatch):
+    user = {
+        "id": str(uuid.uuid4()),
+        "email": f"test-{uuid.uuid4().hex}@example.com",
+        "full_name": "Test User",
+        "auth_provider": "email",
+        "access_token": "test-access-token",
+    }
+    store = {"datasets": {}, "files": {}, "history": []}
+
+    def upload_storage_file(_token, path, content, _content_type):
+        store["files"][path] = content
+
+    def download_storage_file(_token, path):
+        return store["files"][path]
+
+    def delete_storage_files(_token, paths):
+        for path in paths:
+            store["files"].pop(path, None)
+
+    def save_dataset(dataset_id, user_id, name, files, _token):
+        store["datasets"][dataset_id] = {
+            "id": dataset_id,
+            "user_id": user_id,
+            "name": name,
+            "created_at": "2025-01-01T00:00:00+00:00",
+            "files": files,
+        }
+
+    def delete_dataset(dataset_id, user_id, _token):
+        record = store["datasets"].get(dataset_id)
+        if record and record["user_id"] == user_id:
+            del store["datasets"][dataset_id]
+
+    def get_dataset_files(dataset_id, user_id, _token):
+        record = store["datasets"].get(dataset_id)
+        if not record or record["user_id"] != user_id:
+            return []
+        return record["files"]
+
+    def get_dataset_info(dataset_id, user_id, _token):
+        record = store["datasets"].get(dataset_id)
+        return record if record and record["user_id"] == user_id else None
+
+    def list_user_datasets(user_id, _token):
+        return [
+            {
+                "dataset_id": record["id"],
+                "name": record["name"],
+                "created_at": record["created_at"],
+                "files": [item["original_name"] for item in record["files"]],
+            }
+            for record in store["datasets"].values()
+            if record["user_id"] == user_id
+        ]
+
+    def record_analysis_history(user_id, dataset_id, event_type, question, answer, _token):
+        store["history"].append({
+            "user_id": user_id,
+            "dataset_id": dataset_id,
+            "event_type": event_type,
+            "question": question,
+            "answer": answer,
+        })
+
+    monkeypatch.setattr(auth_database, "upload_storage_file", upload_storage_file)
+    monkeypatch.setattr(auth_database, "download_storage_file", download_storage_file)
+    monkeypatch.setattr(auth_database, "delete_storage_files", delete_storage_files)
+    monkeypatch.setattr(auth_database, "save_dataset", save_dataset)
+    monkeypatch.setattr(auth_database, "delete_dataset", delete_dataset)
+    monkeypatch.setattr(auth_database, "get_dataset_files", get_dataset_files)
+    monkeypatch.setattr(auth_database, "get_dataset_info", get_dataset_info)
+    monkeypatch.setattr(auth_database, "list_user_datasets", list_user_datasets)
+    monkeypatch.setattr(auth_database, "record_analysis_history", record_analysis_history)
+    monkeypatch.setattr(
+        auth_database,
+        "get_account_summary",
+        lambda current_user: {
+            "id": current_user["id"],
+            "email": current_user["email"],
+            "full_name": current_user["full_name"],
+            "created_at": "2025-01-01T00:00:00+00:00",
+            "auth_provider": "email",
+            "dataset_count": len(store["datasets"]),
+        },
     )
-    app.dependency_overrides[get_current_user] = lambda user_id=user["id"]: {"id": user_id}
-    yield user
+    app.dependency_overrides[get_current_user] = lambda: user
+    yield {"user": user, "store": store}
+    app.dependency_overrides.pop(get_current_user, None)
+    main_module.datasets.clear()
 
 
-def test_upload_profiles_actual_values():
+def test_upload_profiles_actual_values(authenticated_test_user):
     response = client.post(
         "/api/datasets/upload",
         files={"file": ("sales.csv", b"category,amount,date\nA,10,2024-01-01\nB,20,2024-01-02\nA,30,2024-01-03\n", "text/csv")},
@@ -41,6 +125,36 @@ def test_upload_profiles_actual_values():
     assert payload["rows"] == 3
     assert payload["numeric_summaries"]["amount"]["sum"] == 60
     assert payload["categorical_summaries"]["category"][0]["label"] == "A"
+    stored = authenticated_test_user["store"]["datasets"][payload["dataset_id"]]
+    assert authenticated_test_user["store"]["files"][stored["files"][0]["storage_path"]].startswith(b"category,amount")
+    assert authenticated_test_user["store"]["history"][0]["event_type"] == "dataset_upload"
+
+
+def test_utf8_bom_and_mixed_date_formats_are_profiled_and_trended():
+    dataset = (
+        b"\xef\xbb\xbforder_id,revenue,order_date\n"
+        b"1,10,2025-01-02\n"
+        b"2,20,01/03/2025\n"
+        b"3,5,2025-02-01\n"
+        b"4,15,02/03/2025\n"
+    )
+    upload = client.post(
+        "/api/datasets/upload",
+        files={"file": ("mixed_dates.csv", dataset, "text/csv")},
+    )
+
+    assert upload.status_code == 200
+    profile = upload.json()
+    assert [column["name"] for column in profile["columns"]] == ["order_id", "revenue", "order_date"]
+    assert next(column for column in profile["columns"] if column["name"] == "order_date")["type"] == "datetime"
+    assert len(profile["time_series"]) == 4
+
+    trend = client.post(
+        f"/api/datasets/{profile['dataset_id']}/chat",
+        json={"question": "Show monthly sales trends"},
+    ).json()
+    assert "2025-01=30.00" in trend["answer"]
+    assert "2025-02=20.00" in trend["answer"]
 
 
 def test_chat_uses_uploaded_dataset():
@@ -145,8 +259,7 @@ def test_uploaded_same_name_files_survive_dataset_reload():
     assert "Total amount is 30.00" in response.json()["answer"]
 
 
-def test_failed_multi_file_upload_cleans_staged_files(monkeypatch, tmp_path):
-    monkeypatch.setattr(settings, "dataset_storage_dir", str(tmp_path))
+def test_failed_multi_file_upload_cleans_stored_objects(authenticated_test_user):
     response = client.post(
         "/api/datasets/upload",
         files=[
@@ -156,30 +269,8 @@ def test_failed_multi_file_upload_cleans_staged_files(monkeypatch, tmp_path):
     )
 
     assert response.status_code == 422
-    assert not [path for path in tmp_path.rglob("*") if path.is_file()]
-
-
-def test_remember_me_controls_session_cookie_persistence():
-    user = auth_database.create_user(
-        "Remember Test",
-        f"remember-{uuid.uuid4().hex}@example.com",
-        "TestPassword1",
-    )
-    session_cookie = settings.session_cookie_name
-
-    temporary = client.post(
-        "/api/auth/login",
-        data={"email": user["email"], "password": "TestPassword1", "remember": "false"},
-    )
-    persistent = client.post(
-        "/api/auth/login",
-        data={"email": user["email"], "password": "TestPassword1", "remember": "true"},
-    )
-
-    assert temporary.status_code == persistent.status_code == 200
-    assert "Max-Age=" not in temporary.headers["set-cookie"]
-    assert f"Max-Age={settings.session_ttl_seconds}" in persistent.headers["set-cookie"]
-    assert session_cookie in temporary.headers["set-cookie"]
+    assert authenticated_test_user["store"]["files"] == {}
+    assert authenticated_test_user["store"]["datasets"] == {}
 
 
 def test_repeated_uploads_are_isolated_and_grouped_insights_are_fresh():
@@ -207,96 +298,93 @@ def test_repeated_uploads_are_isolated_and_grouped_insights_are_fresh():
     assert upload_b.headers["cache-control"].startswith("no-store")
 
 
-def test_receipt_requires_verification_and_is_generated_once(monkeypatch):
-    monkeypatch.setattr(settings, "admin_token", "test-admin-token")
-    payment = client.post(
-        "/api/payments",
-        data={"plan_name": "Pro Terminal", "amount": "$49", "billing_duration": "Monthly"},
-    )
-    assert payment.status_code == 200
-    reference = payment.json()["reference"]
-
-    pending_status = client.get(f"/api/payments/{reference}/status")
-    assert pending_status.json() == {"status": "PENDING", "receipt_number": None}
-    assert client.get(f"/api/payments/{reference}/receipt").status_code == 409
-
-    login = client.post("/api/admin/login", data={"admin_password": "test-admin-token"})
-    assert login.status_code == 200
-    approved = client.post(f"/api/admin/payments/{reference}/approve")
-    assert approved.status_code == 200
-    receipt_number = approved.json()["receipt_number"]
-    assert receipt_number
-
-    verified_status = client.get(f"/api/payments/{reference}/status").json()
-    assert verified_status == {"status": "PAID", "receipt_number": receipt_number}
-    receipt = client.get(f"/api/payments/{reference}/receipt")
-    assert receipt.status_code == 200
-    assert receipt_number.encode() in receipt.content
-    assert client.post(f"/api/admin/payments/{reference}/approve").status_code == 409
-
-
-def test_rejected_payment_has_no_receipt_or_acknowledgement(monkeypatch):
-    monkeypatch.setattr(settings, "admin_token", "test-admin-token")
-    payment = client.post(
-        "/api/payments",
-        data={"plan_name": "Business Vault", "amount": "$199", "billing_duration": "Monthly"},
-    )
-    reference = payment.json()["reference"]
-    client.post("/api/admin/login", data={"admin_password": "test-admin-token"})
-    rejected = client.post(f"/api/admin/payments/{reference}/reject")
-    assert rejected.status_code == 200
-    assert rejected.json()["receipt_number"] is None
-    assert client.get(f"/api/payments/{reference}/receipt").status_code == 409
-
-
 def test_protected_upload_requires_bearer_token():
-    client.cookies.clear()
     app.dependency_overrides.pop(get_current_user, None)
-    response = client.post(
-        "/api/datasets/upload",
-        files={"file": ("sales.csv", b"category,amount\nA,10\n", "text/csv")},
-    )
+    response = client.get("/api/auth/me")
     assert response.status_code == 401
-    app.dependency_overrides[get_current_user] = lambda: {"uid": "test-user"}
 
 
 def test_invalid_bearer_token_is_rejected(monkeypatch):
-    client.cookies.clear()
-    monkeypatch.setattr("app.auth_database.get_user_by_session", lambda token: None)
+    monkeypatch.setattr(settings, "supabase_url", "https://example.supabase.co")
+    monkeypatch.setattr(settings, "supabase_publishable_key", "test-publishable-key")
+    monkeypatch.setattr(
+        "app.auth.httpx.get",
+        lambda *_args, **_kwargs: httpx.Response(401, json={"message": "invalid token"}),
+    )
     app.dependency_overrides.pop(get_current_user, None)
-    response = client.post(
-        "/api/datasets/upload",
-        headers={"Authorization": "Bearer definitely-not-a-firebase-token"},
-        files={"file": ("sales.csv", b"category,amount\nA,10\n", "text/csv")},
+    response = client.get(
+        "/api/auth/me",
+        headers={"Authorization": "Bearer definitely-not-a-valid-token"},
     )
     assert response.status_code == 401
-    app.dependency_overrides[get_current_user] = lambda: {"uid": "test-user"}
 
 
-def test_google_oauth_start_and_state_validation(monkeypatch):
-    monkeypatch.setattr(settings, "google_client_id", "local-client-id")
-    monkeypatch.setattr(settings, "google_client_secret", "local-test-secret")
-    monkeypatch.setattr(settings, "backend_public_url", "http://localhost:8000")
-    response = client.get("/api/auth/google/start", follow_redirects=False)
-    assert response.status_code == 302
-    assert response.headers["location"].startswith("https://accounts.google.com/o/oauth2/v2/auth?")
-    assert "redirect_uri=http%3A%2F%2Flocalhost%3A8000%2Fapi%2Fauth%2Fgoogle%2Fcallback" in response.headers["location"]
-    assert "datalensai_oauth_state=" in response.headers["set-cookie"]
+def test_supabase_access_token_is_verified_with_auth_service(monkeypatch):
+    monkeypatch.setattr(settings, "supabase_url", "https://example.supabase.co")
+    monkeypatch.setattr(settings, "supabase_publishable_key", "test-publishable-key")
+    captured = {}
 
-    invalid_state = client.get(
-        "/api/auth/google/callback?code=not-real&state=wrong",
-        follow_redirects=False,
+    def get_user(url, headers, timeout):
+        captured.update({"url": url, "headers": headers, "timeout": timeout})
+        return httpx.Response(200, json={
+            "id": "test-user-id",
+            "email": "verified@example.test",
+            "user_metadata": {"full_name": "Verified User"},
+            "app_metadata": {"provider": "email"},
+            "created_at": "2025-01-01T00:00:00Z",
+        })
+
+    monkeypatch.setattr("app.auth.httpx.get", get_user)
+    result = get_current_user(HTTPAuthorizationCredentials(
+        scheme="Bearer",
+        credentials="verified-access-token",
+    ))
+
+    assert result["id"] == "test-user-id"
+    assert result["full_name"] == "Verified User"
+    assert result["access_token"] == "verified-access-token"
+    assert captured["url"] == "https://example.supabase.co/auth/v1/user"
+    assert captured["headers"]["apikey"] == "test-publishable-key"
+    assert captured["headers"]["Authorization"] == "Bearer verified-access-token"
+
+
+def test_supabase_rest_requests_use_publishable_key_and_user_token(monkeypatch):
+    monkeypatch.setattr(settings, "supabase_url", "https://example.supabase.co")
+    monkeypatch.setattr(settings, "supabase_publishable_key", "test-publishable-key")
+    captured = {}
+
+    def request(method, url, headers, json, content, timeout):
+        captured.update({
+            "method": method,
+            "url": url,
+            "headers": headers,
+            "json": json,
+            "content": content,
+            "timeout": timeout,
+        })
+        return httpx.Response(200, json=[{"id": "dataset-id"}])
+
+    monkeypatch.setattr("app.auth_database.httpx.request", request)
+    result = auth_database._request(
+        "/rest/v1/datasets",
+        "user-access-token",
+        "POST",
+        json={"user_id": "owner-id"},
     )
-    assert invalid_state.status_code == 400
+
+    assert result == [{"id": "dataset-id"}]
+    assert captured["method"] == "POST"
+    assert captured["url"] == "https://example.supabase.co/rest/v1/datasets"
+    assert captured["headers"]["apikey"] == "test-publishable-key"
+    assert captured["headers"]["Authorization"] == "Bearer user-access-token"
 
 
-def test_google_oauth_denial_is_reported():
-    response = client.get(
-        "/api/auth/google/callback?error=access_denied",
-        follow_redirects=False,
-    )
-    assert response.status_code == 400
-    assert "not completed" in response.json()["detail"]
+def test_supabase_storage_is_not_used_without_configuration(monkeypatch):
+    monkeypatch.setattr(settings, "supabase_url", None)
+    monkeypatch.setattr(settings, "supabase_publishable_key", None)
+
+    with pytest.raises(RuntimeError, match="Supabase database and storage are not configured"):
+        auth_database._request("/rest/v1/datasets", "user-token")
 
 
 def test_dataset_access_is_scoped_to_authenticated_user():
@@ -305,61 +393,17 @@ def test_dataset_access_is_scoped_to_authenticated_user():
         files={"file": ("sales.csv", b"category,amount\nA,10\n", "text/csv")},
     )
     dataset_id = upload.json()["dataset_id"]
-    another_user = auth_database.create_user(
-        "Another User",
-        f"another-{uuid.uuid4().hex}@example.com",
-        "TestPassword1",
-    )
-    app.dependency_overrides[get_current_user] = lambda user_id=another_user["id"]: {"id": user_id}
+    another_user = {
+        "id": str(uuid.uuid4()),
+        "email": "another@example.test",
+        "full_name": "Another User",
+        "auth_provider": "email",
+        "access_token": "another-access-token",
+    }
+    app.dependency_overrides[get_current_user] = lambda: another_user
     response = client.post(f"/api/datasets/{dataset_id}/chat", json={"question": "What is the average?"})
     history = client.get("/api/datasets")
     profile = client.get(f"/api/datasets/{dataset_id}")
     assert response.status_code == 404
     assert all(item["dataset_id"] != dataset_id for item in history.json())
     assert profile.status_code == 404
-
-
-def test_five_successful_analyses_are_atomic_and_sixth_is_blocked(authenticated_test_user):
-    failed = client.post(
-        "/api/datasets/upload",
-        files={"file": ("empty.csv", b"", "text/csv")},
-    )
-    assert failed.status_code in {400, 422}
-    assert client.get("/api/account/summary").json()["analysis_credits_used"] == 0
-
-    for expected_remaining in range(4, -1, -1):
-        response = client.post(
-            "/api/datasets/upload",
-            files={"file": (f"dataset-{expected_remaining}.csv", b"category,amount\nA,10\nB,20\n", "text/csv")},
-        )
-        assert response.status_code == 200
-        assert response.json()["analysis_credits_remaining"] == expected_remaining
-
-    blocked = client.post(
-        "/api/datasets/upload",
-        files={"file": ("sixth.csv", b"category,amount\nA,10\n", "text/csv")},
-    )
-    assert blocked.status_code == 402
-    assert client.get("/api/account/summary").json()["analysis_credits_used"] == 5
-
-
-def test_manual_upgrade_request_requires_admin_activation(monkeypatch):
-    monkeypatch.setattr(settings, "admin_token", "test-admin-token")
-    request = client.post("/api/account/upgrade-requests", data={"plan_name": "PRO_TERMINAL"})
-    assert request.status_code == 200
-    request_id = request.json()["id"]
-    client.post("/api/admin/logout")
-    assert client.get("/api/admin/upgrade-requests").status_code == 401
-
-    login = client.post("/api/admin/login", data={"admin_password": "test-admin-token"})
-    assert login.status_code == 200
-    pending = client.get("/api/admin/upgrade-requests?status=PENDING")
-    assert pending.status_code == 200
-    assert any(item["id"] == request_id for item in pending.json())
-
-    activated = client.post(f"/api/admin/upgrade-requests/{request_id}/activate")
-    assert activated.status_code == 200
-    assert activated.json()["status"] == "ACTIVE"
-    summary = client.get("/api/account/summary").json()
-    assert summary["plan_name"] == "PRO_TERMINAL"
-    assert summary["analysis_credits_remaining"] == 100

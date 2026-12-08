@@ -30,7 +30,7 @@ def _detect_type(series: pd.Series) -> str:
         return "numeric"
     if pd.api.types.is_datetime64_any_dtype(series):
         return "datetime"
-    parsed = pd.to_datetime(series, errors="coerce")
+    parsed = pd.to_datetime(series, format="mixed", errors="coerce")
     if len(series) and parsed.notna().mean() >= 0.8:
         return "datetime"
     if series.nunique(dropna=True) <= min(50, max(10, len(series) // 5)):
@@ -128,7 +128,7 @@ def profile_frame(dataset_id: str, name: str, frame: pd.DataFrame) -> DatasetPro
     primary_numeric = _primary_numeric_column(numeric_columns)
     if datetime_columns and primary_numeric:
         date_column, value_column = datetime_columns[0], primary_numeric
-        dates = pd.to_datetime(frame[date_column], errors="coerce")
+        dates = pd.to_datetime(frame[date_column], format="mixed", errors="coerce")
         values = pd.to_numeric(frame[value_column], errors="coerce")
         grouped = pd.DataFrame({"date": dates, "value": values}).dropna().groupby("date", as_index=False)["value"].sum()
         time_series = [{"date": date.isoformat(), "value": _json_value(value)} for date, value in grouped.tail(100).itertuples(index=False)]

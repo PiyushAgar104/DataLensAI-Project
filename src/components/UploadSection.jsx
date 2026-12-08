@@ -321,9 +321,12 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
     setFileDetails(null);
     const name = selectedFiles.map((file) => file.name).join(', ');
     const size = selectedFiles.reduce((total, file) => total + file.size, 0);
+    const formattedSize = size < 1024 * 1024
+      ? `${(size / 1024).toFixed(1)} KB`
+      : `${(size / (1024 * 1024)).toFixed(2)} MB`;
     setUploadState('progress');
     setProgress(20);
-    setFileDetails({ name, count: selectedFiles.length, size: (size / (1024 * 1024)).toFixed(2) + ' MB' });
+    setFileDetails({ name, count: selectedFiles.length, size: formattedSize });
     try {
       setUploadState('validate');
       const profile = await uploadDataset(selectedFiles, uploadController.current.signal);
@@ -331,7 +334,7 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
       setActiveProfile(profile);
       setFileDetails({
         name,
-        size: (size / (1024 * 1024)).toFixed(2) + ' MB',
+        size: formattedSize,
         rows: profile.rows,
         columns: profile.columns_count,
         qualityScore: profile.quality_score,
@@ -588,21 +591,23 @@ export default function UploadSection({ onUploadComplete, onUploadStart }) {
               <div className="glass-card" style={{ padding: '12px', background: 'rgba(255,255,255,0.45)', borderRadius: '8px', border: '1px solid var(--border-glow)' }}>
                 <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Data Health Index</span>
                 <div style={{ fontSize: '1rem', fontWeight: 'bold', color: 'var(--neon-gold)', marginTop: '4px', fontFamily: 'var(--font-mono)' }}>
-                  {fileDetails?.healthScore}.4 / 100
+                  {Number(fileDetails?.healthScore ?? 0).toFixed(1)} / 100
                 </div>
               </div>
             </div>
 
-            {/* AI smart-clean logs */}
+            {/* Upload analysis reports observed data issues; it does not modify source records. */}
             <div className="glass-card" style={{ padding: '12px', background: 'rgba(91, 127, 255, 0.06)', borderColor: 'rgba(91, 127, 255, 0.2)', borderRadius: '8px', marginBottom: '20px' }}>
               <h4 style={{ fontSize: '0.8rem', color: 'var(--neon-gold)', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px', fontWeight: 'bold' }}>
                 <Sparkles size={12} className="glow-violet" />
-                AI Smart-Clean Applied (3 Anomaly Corrections)
+                Dataset checks (source records unchanged)
               </h4>
               <ul style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', paddingLeft: '16px', lineHeight: '1.5' }}>
-                <li>Filled 28 missing records in <code style={{ color: 'var(--text-primary)' }}>Customer_Country</code>.</li>
-                <li>Isolated 3 outlier spikes (exceeding 4σ variance) in <code style={{ color: 'var(--text-primary)' }}>Sales_Revenue</code>.</li>
-                <li>Standardized timezone format mappings to UTC.</li>
+                <li>{activeProfile?.missing_cells ?? 0} missing cell(s) detected.</li>
+                <li>{activeProfile?.duplicate_rows ?? 0} duplicate row(s) detected.</li>
+                <li>{activeProfile?.business_metrics?.outlier_count == null
+                  ? 'Outlier analysis is unavailable for this dataset.'
+                  : `${activeProfile.business_metrics.outlier_count} potential outlier(s) detected; none were removed.`}</li>
               </ul>
             </div>
 

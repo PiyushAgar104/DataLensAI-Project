@@ -16,9 +16,9 @@ function validPassword(password) {
 
 export default function AuthScreen({ connectionError = '' }) {
   const { login, signup, resetPassword, completePasswordReset } = useAuth();
-  const initialResetToken = new URLSearchParams(window.location.search).get('reset_token');
-  const [mode, setMode] = useState(initialResetToken ? 'reset' : 'login');
-  const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '', remember: true });
+  const passwordRecovery = new URLSearchParams(window.location.hash.slice(1)).get('type') === 'recovery';
+  const [mode, setMode] = useState(passwordRecovery ? 'reset' : 'login');
+  const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -42,7 +42,7 @@ export default function AuthScreen({ connectionError = '' }) {
       if (form.password !== form.confirm) return setError('Passwords do not match.');
       setBusy(true);
       try {
-        await completePasswordReset(initialResetToken, form.password);
+        await completePasswordReset(form.password);
         window.history.replaceState({}, '', window.location.pathname);
         setMode('login');
         setMessage('Password updated. You can now sign in.');
@@ -69,11 +69,17 @@ export default function AuthScreen({ connectionError = '' }) {
     if (mode === 'signup' && !validPassword(form.password)) {
       return setError('Password must be at least 8 characters and include a letter and a number.');
     }
+    if (mode === 'signup' && !form.name.trim()) return setError('Full name is required.');
     if (mode === 'signup' && form.password !== form.confirm) return setError('Passwords do not match.');
     setBusy(true);
     try {
-      if (mode === 'signup') await signup(form.name, form.email, form.password);
-      else await login(form.email, form.password, form.remember);
+      if (mode === 'signup') {
+        const result = await signup(form.name, form.email, form.password);
+        if (result.confirmationRequired) {
+          setMode('login');
+          setMessage('Check your email to confirm your Supabase account before signing in.');
+        }
+      } else await login(form.email, form.password);
     } catch (authError) {
       setError(friendlyError(authError));
     } finally {
@@ -97,7 +103,7 @@ export default function AuthScreen({ connectionError = '' }) {
           <p>{mode === 'signup' ? 'Start turning operational data into confident decisions.' : 'Access your analytics workspace securely.'}</p>
         </div>
 
-        {connectionError && <div className="auth-error" role="alert">Backend connection problem: {connectionError}</div>}
+        {connectionError && <div className="auth-error" role="alert">Supabase connection problem: {connectionError}</div>}
         {error && <div className="auth-error" role="alert">{error}</div>}
         {message && <div className="auth-success" role="status">{message}</div>}
 
@@ -116,9 +122,8 @@ export default function AuthScreen({ connectionError = '' }) {
           {(mode === 'signup' || isReset) && <label>Confirm password
             <span className="auth-input"><LockKeyhole size={16} /><input type={showConfirm ? 'text' : 'password'} value={form.confirm} onChange={update('confirm')} placeholder="Repeat your password" autoComplete="new-password" /><button type="button" onClick={() => setShowConfirm((value) => !value)} aria-label="Show or hide confirmation password">{showConfirm ? <EyeOff size={16} /> : <Eye size={16} />}</button></span>
           </label>}
-          {!isForgot && !isReset && <div className="auth-options">
-            <label className="remember"><input type="checkbox" checked={form.remember} onChange={(event) => setForm((current) => ({ ...current, remember: event.target.checked }))} /> Remember me</label>
-            {mode === 'login' && <button type="button" className="auth-link-button" onClick={() => changeMode('forgot')}>Forgot password?</button>}
+          {!isForgot && !isReset && mode === 'login' && <div className="auth-options">
+            <button type="button" className="auth-link-button" onClick={() => changeMode('forgot')}>Forgot password?</button>
           </div>}
           <button type="submit" className="auth-submit" disabled={busy}>{busy ? 'Please wait…' : mode === 'signup' ? 'Create Account' : isForgot ? 'Send Reset Email' : isReset ? 'Update Password' : 'Login'}</button>
         </form>

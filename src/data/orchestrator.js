@@ -37,7 +37,7 @@ export class DatabaseOrchestrator {
             mysql: [
                 "SELECT * FROM products LIMIT 10 OFFSET 200",
                 "INSERT INTO logs (message, severity) VALUES ('Disk check passed', 'INFO')",
-                "OPTIMIZE TABLE payments",
+                "OPTIMIZE TABLE event_logs",
                 "SHOW VARIABLES LIKE 'innodb_buffer_pool_size'",
                 "SELECT * FROM users FORCE INDEX (idx_email) WHERE email = 'admin@sys.local'"
             ],
@@ -73,7 +73,7 @@ export class DatabaseOrchestrator {
                 "GetItem { TableName: 'Users', Key: { 'UserId': { S: 'user_482' } } }",
                 "PutItem { TableName: 'Orders', Item: { 'OrderId': { S: 'ord_90' }, 'Amount': { N: '249.5' } } }",
                 "Query { TableName: 'Logs', KeyConditionExpression: 'AppId = :id AND ts > :t' }",
-                "UpdateItem { TableName: 'Payments', Key: { 'PayId': { S: 'p_84' } }, UpdateExpression: 'SET val = :v' }",
+                "UpdateItem { TableName: 'AuditEvents', Key: { 'EventId': { S: 'e_84' } }, UpdateExpression: 'SET val = :v' }",
                 "BatchWriteItem { RequestItems: { 'Sessions': [...] } }"
             ],
             redis: [
@@ -91,7 +91,7 @@ export class DatabaseOrchestrator {
                 "[FIREBASE] Push Notification event queued successfully on '/notifications/queue'"
             ],
             supabase: [
-                "[SUPABASE] Edge Function active: 'payment-webhook' resolved in 24ms",
+                "[SUPABASE] Edge Function active: 'analytics-refresh' resolved in 24ms",
                 "[SUPABASE] Auth trigger: Sign-in complete for user 'developer@antigravity.ai'",
                 "SELECT * FROM public.profiles WHERE id = auth.uid()",
                 "[SUPABASE] Realtime replication: Broadcasted payload on public.orders -- 3 clients notified",
@@ -129,7 +129,7 @@ export class DatabaseOrchestrator {
                 "SELECT count(*), device_os FROM `project.analytics.user_clicks` WHERE date = CURRENT_DATE() GROUP BY 2",
                 "LOAD DATA OVERWRITE `project.raw.logs` FROM FILES ( uris=['gs://datalake/raw/*.json'], format='JSON' )",
                 "CREATE OR REPLACE MODEL `project.ml.capacity_forecast` OPTIONS(model_type='ARIMA_PLUS') AS ...",
-                "SELECT * FROM `project.enterprise.billing` LIMIT 1000 -- dryRun billed 420 GB bytes processed",
+                "SELECT * FROM `project.enterprise.quality_checks` LIMIT 1000 -- dryRun scanned 420 GB",
                 "EXPORT DATA OPTIONS(uri='gs://bq-export/data_*.csv') AS SELECT * FROM reporting_table"
             ],
             s3: [

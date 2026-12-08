@@ -1,11 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LogOut, Cpu, LayoutDashboard, UploadCloud, UserRound, X, Sparkles, Database } from 'lucide-react';
+import { LogOut, Cpu, LayoutDashboard, UploadCloud, UserRound, X, Database } from 'lucide-react';
 import LandingPage from './sections/LandingPage';
 import PowerBiDashboard from './dashboard/PowerBiDashboard';
 import AuthScreen from './components/AuthScreen';
-import SubscriptionPanel from './components/SubscriptionPanel';
-import { getAccountSummary, getDatasetHistory, getDatasetProfile } from './services/api';
+import { getDatasetHistory, getDatasetProfile } from './services/api';
 import { AuthProvider, useAuth } from './context/AuthContext';
 
 function normalizeProfile(profile) {
@@ -66,18 +65,11 @@ function AppContent() {
   const [view, setView] = useState('landing'); 
   const [dataProfile, setDataProfile] = useState(null);
   const [showProfile, setShowProfile] = useState(false);
-  const [showPlans, setShowPlans] = useState(false);
-  const [account, setAccount] = useState(user);
+  const account = user;
   const [showHistory, setShowHistory] = useState(false);
   const [datasetHistory, setDatasetHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState('');
-
-  useEffect(() => {
-    if (!user) return;
-    setAccount(user);
-    getAccountSummary().then(setAccount).catch(() => setAccount(user));
-  }, [user]);
 
   const openDatasetHistory = async () => {
     setShowHistory(true);
@@ -99,7 +91,6 @@ function AppContent() {
       const profile = await getDatasetProfile(datasetId);
       setDataProfile(normalizeProfile(profile));
       setShowHistory(false);
-      setShowPlans(false);
       setView('dashboard');
     } catch (error) {
       setHistoryError(error.message);
@@ -135,8 +126,6 @@ function AppContent() {
               onUploadComplete={(profile) => {
                 if (profile?.dataset_id) {
                   setDataProfile(normalizeProfile(profile));
-                  setAccount((current) => ({ ...current, analysis_credits_remaining: profile.analysis_credits_remaining, plan_name: profile.plan_name }));
-                  setShowPlans(false);
                   setView('dashboard');
                 }
               }}
@@ -163,7 +152,6 @@ function AppContent() {
               <button type="button" className="sidebar-link" onClick={() => { setDataProfile(null); setView('landing'); }}><UploadCloud size={16} /> Upload data</button>
               <button type="button" className="sidebar-link" onClick={openDatasetHistory}><Database size={16} /> Dataset history</button>
               <button type="button" className="sidebar-link" onClick={() => setShowProfile(true)}><UserRound size={16} /> Profile & preferences</button>
-              <button type="button" className="sidebar-link" onClick={() => setShowPlans(true)}><Sparkles size={16} /> Plans & access <span className="sidebar-badge">{account?.analysis_credits_remaining ?? '—'}</span></button>
               <div className="sidebar-spacer" />
               <button type="button" className="sidebar-link" onClick={async () => { await logout(); setView('landing'); }}><LogOut size={16} /> Sign out</button>
             </aside>
@@ -196,9 +184,7 @@ function AppContent() {
 
             {/* Content Sheets */}
             <div style={{ flex: 1, minHeight: '60vh' }}>
-              {showPlans ? (
-                <SubscriptionPanel account={account} onClose={() => setShowPlans(false)} onUpdated={() => getAccountSummary().then(setAccount).catch(() => {})} />
-              ) : dataProfile ? (
+              {dataProfile ? (
                 <PowerBiDashboard key={dataProfile.dataset_id} dataProfile={dataProfile} onReset={() => {
                   setDataProfile(null);
                   setView('landing');
@@ -218,8 +204,6 @@ function AppContent() {
                   <div><span className="profile-label">Email</span><strong>{account?.email}</strong></div>
                   <div><span className="profile-label">Authentication</span><strong>{account?.auth_provider === 'password' ? 'Email & password' : account?.auth_provider}</strong></div>
                   <div><span className="profile-label">Account created</span><strong>{account?.created_at ? new Date(account.created_at).toLocaleDateString() : 'Unavailable'}</strong></div>
-                  <div><span className="profile-label">Current plan</span><strong>{account?.plan_name || 'FREE'}</strong></div>
-                  <div><span className="profile-label">Analyses remaining</span><strong>{account?.analysis_credits_remaining ?? 'Unavailable'}</strong></div>
                 </div>
                 <p className="profile-note">Appearance is intentionally light-only for a calm, readable analytics workspace. Sensitive credentials and session tokens are never displayed.</p>
               </div>

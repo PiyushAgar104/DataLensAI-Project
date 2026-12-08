@@ -36,7 +36,7 @@ def read_dataset(filename: str, data: bytes) -> dict[str, pd.DataFrame]:
 
     if extension == ".csv":
         try:
-            return {"default": pd.read_csv(io.BytesIO(data), sep=None, engine="python")}
+            return {"default": pd.read_csv(io.BytesIO(data), sep=None, engine="python", encoding="utf-8-sig")}
         except Exception as exc:
             raise ValueError(f"Unable to parse CSV: {exc}") from exc
     if extension in {".xlsx", ".xls"}:

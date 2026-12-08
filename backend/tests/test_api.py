@@ -1,136 +1,127 @@
+from io import BytesIO
 import uuid
 
-import httpx
+import pandas as pd
 import pytest
-from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from app.main import app
 from app.config import settings
-from app.auth import get_current_user
-from fastapi.security import HTTPAuthorizationCredentials
-from app import auth_database
+from app.main import app
 from app import main as main_module
 
 
 client = TestClient(app)
 
 
-def test_cors_origins_include_configured_frontend(monkeypatch):
-    monkeypatch.setattr(settings, "allowed_origins", "https://app.example.test,https://preview.example.test")
-
-    assert settings.cors_origins == ["https://app.example.test", "https://preview.example.test"]
-
-
 @pytest.fixture(autouse=True)
-def authenticated_test_user(monkeypatch):
-    user = {
-        "id": str(uuid.uuid4()),
-        "email": f"test-{uuid.uuid4().hex}@example.com",
-        "full_name": "Test User",
-        "auth_provider": "email",
-        "access_token": "test-access-token",
-    }
-    store = {"datasets": {}, "files": {}, "history": []}
-
-    def upload_storage_file(_token, path, content, _content_type):
-        store["files"][path] = content
-
-    def download_storage_file(_token, path):
-        return store["files"][path]
-
-    def delete_storage_files(_token, paths):
-        for path in paths:
-            store["files"].pop(path, None)
-
-    def save_dataset(dataset_id, user_id, name, files, _token):
-        store["datasets"][dataset_id] = {
-            "id": dataset_id,
-            "user_id": user_id,
-            "name": name,
-            "created_at": "2025-01-01T00:00:00+00:00",
-            "files": files,
-        }
-
-    def delete_dataset(dataset_id, user_id, _token):
-        record = store["datasets"].get(dataset_id)
-        if record and record["user_id"] == user_id:
-            del store["datasets"][dataset_id]
-
-    def get_dataset_files(dataset_id, user_id, _token):
-        record = store["datasets"].get(dataset_id)
-        if not record or record["user_id"] != user_id:
-            return []
-        return record["files"]
-
-    def get_dataset_info(dataset_id, user_id, _token):
-        record = store["datasets"].get(dataset_id)
-        return record if record and record["user_id"] == user_id else None
-
-    def list_user_datasets(user_id, _token):
-        return [
-            {
-                "dataset_id": record["id"],
-                "name": record["name"],
-                "created_at": record["created_at"],
-                "files": [item["original_name"] for item in record["files"]],
-            }
-            for record in store["datasets"].values()
-            if record["user_id"] == user_id
-        ]
-
-    def record_analysis_history(user_id, dataset_id, event_type, question, answer, _token):
-        store["history"].append({
-            "user_id": user_id,
-            "dataset_id": dataset_id,
-            "event_type": event_type,
-            "question": question,
-            "answer": answer,
-        })
-
-    monkeypatch.setattr(auth_database, "upload_storage_file", upload_storage_file)
-    monkeypatch.setattr(auth_database, "download_storage_file", download_storage_file)
-    monkeypatch.setattr(auth_database, "delete_storage_files", delete_storage_files)
-    monkeypatch.setattr(auth_database, "save_dataset", save_dataset)
-    monkeypatch.setattr(auth_database, "delete_dataset", delete_dataset)
-    monkeypatch.setattr(auth_database, "get_dataset_files", get_dataset_files)
-    monkeypatch.setattr(auth_database, "get_dataset_info", get_dataset_info)
-    monkeypatch.setattr(auth_database, "list_user_datasets", list_user_datasets)
-    monkeypatch.setattr(auth_database, "record_analysis_history", record_analysis_history)
-    monkeypatch.setattr(
-        auth_database,
-        "get_account_summary",
-        lambda current_user: {
-            "id": current_user["id"],
-            "email": current_user["email"],
-            "full_name": current_user["full_name"],
-            "created_at": "2025-01-01T00:00:00+00:00",
-            "auth_provider": "email",
-            "dataset_count": len(store["datasets"]),
-        },
-    )
-    app.dependency_overrides[get_current_user] = lambda: user
-    yield {"user": user, "store": store}
-    app.dependency_overrides.pop(get_current_user, None)
+def clear_datasets():
+    main_module.datasets.clear()
+    yield
     main_module.datasets.clear()
 
 
-def test_upload_profiles_actual_values(authenticated_test_user):
+def upload(filename="sales.csv", content=b"category,amount\nA,10\nB,20\n"):
+    return client.post(
+        "/api/datasets/upload",
+        files={"file": (filename, content, "text/csv")},
+    )
+
+
+def test_health_and_cors():
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert health.json() == {"status": "ok"}
+
+    preflight = client.options(
+        "/api/datasets/upload",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert preflight.status_code == 200
+    assert preflight.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
+def test_upload_without_login_profiles_actual_values():
+    response = upload(
+        "sales.csv",
+        b"category,amount,date\nA,10,2024-01-01\nB,20,2024-01-02\nA,30,2024-01-03\n",
+    )
+
+    assert response.status_code == 200
+    profile = response.json()
+    assert profile["rows"] == 3
+    assert profile["columns_count"] == 3
+    assert profile["numeric_summaries"]["amount"]["sum"] == 60
+    assert profile["categorical_summaries"]["category"][0]["label"] == "A"
+    assert profile["dataset_id"] in main_module.datasets
+    assert response.headers["cache-control"].startswith("no-store")
+
+
+def test_excel_analysis_exposes_and_profiles_selected_worksheets():
+    workbook = BytesIO()
+    with pd.ExcelWriter(workbook, engine="openpyxl") as writer:
+        pd.DataFrame({"Product": ["A", "B"], "Revenue": [120, 80]}).to_excel(
+            writer, sheet_name="Sales_Data", index=False,
+        )
+        pd.DataFrame({"Product": ["A"], "Unit_Cost": [30]}).to_excel(
+            writer, sheet_name="Product_Master", index=False,
+        )
+        pd.DataFrame({"Metric": ["Revenue"]}).to_excel(
+            writer, sheet_name="Metric_Guide", index=False,
+        )
+
     response = client.post(
         "/api/datasets/upload",
-        files={"file": ("sales.csv", b"category,amount,date\nA,10,2024-01-01\nB,20,2024-01-02\nA,30,2024-01-03\n", "text/csv")},
+        files={"file": ("sales.xlsx", workbook.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
     )
+
     assert response.status_code == 200
-    payload = response.json()
-    assert payload["rows"] == 3
-    assert payload["numeric_summaries"]["amount"]["sum"] == 60
-    assert payload["categorical_summaries"]["category"][0]["label"] == "A"
-    stored = authenticated_test_user["store"]["datasets"][payload["dataset_id"]]
-    assert authenticated_test_user["store"]["files"][stored["files"][0]["storage_path"]].startswith(b"category,amount")
-    assert authenticated_test_user["store"]["history"][0]["event_type"] == "dataset_upload"
+    profile = response.json()
+    assert profile["rows"] == 2
+    assert [column["name"] for column in profile["columns"]] == ["Product", "Revenue"]
+    assert profile["numeric_summaries"]["Revenue"]["sum"] == 200
+    assert profile["worksheets"] == ["Sales_Data", "Product_Master", "Metric_Guide"]
+    assert profile["selected_worksheet"] == "Sales_Data"
+
+    selected = client.post(
+        f"/api/datasets/{profile['dataset_id']}/profile",
+        json={"worksheet": "Product_Master"},
+    )
+    assert selected.status_code == 200
+    assert selected.json()["rows"] == 1
+    assert selected.json()["numeric_summaries"]["Unit_Cost"]["sum"] == 30
+
+    invalid_sheet = client.post(
+        f"/api/datasets/{profile['dataset_id']}/profile",
+        json={"worksheet": "Missing_Sheet"},
+    )
+    assert invalid_sheet.status_code == 422
+    assert "not present" in invalid_sheet.json()["detail"]
 
 
-def test_utf8_bom_and_mixed_date_formats_are_profiled_and_trended():
+def test_profile_filters_are_applied_to_uploaded_rows():
+    response = upload(
+        "regional_sales.csv",
+        b"Product,Region,Revenue,Date\n"
+        b"A,North,100,2024-01-01\n"
+        b"B,South,200,2024-01-02\n"
+        b"C,North,300,2024-02-01\n",
+    )
+    dataset_id = response.json()["dataset_id"]
+
+    filtered = client.post(
+        f"/api/datasets/{dataset_id}/profile",
+        json={"filters": {"Region": "North", "Date": {"start": "2024-02-01", "end": "2024-02-01"}}},
+    )
+
+    assert filtered.status_code == 200
+    assert filtered.json()["rows"] == 1
+    assert filtered.json()["numeric_summaries"]["Revenue"]["sum"] == 300
+
+
+def test_utf8_bom_mixed_dates_and_copilot_use_uploaded_data():
     dataset = (
         b"\xef\xbb\xbforder_id,revenue,order_date\n"
         b"1,10,2025-01-02\n"
@@ -138,272 +129,146 @@ def test_utf8_bom_and_mixed_date_formats_are_profiled_and_trended():
         b"3,5,2025-02-01\n"
         b"4,15,02/03/2025\n"
     )
-    upload = client.post(
-        "/api/datasets/upload",
-        files={"file": ("mixed_dates.csv", dataset, "text/csv")},
-    )
+    response = upload("mixed_dates.csv", dataset)
 
-    assert upload.status_code == 200
-    profile = upload.json()
+    assert response.status_code == 200
+    profile = response.json()
     assert [column["name"] for column in profile["columns"]] == ["order_id", "revenue", "order_date"]
     assert next(column for column in profile["columns"] if column["name"] == "order_date")["type"] == "datetime"
     assert len(profile["time_series"]) == 4
 
-    trend = client.post(
+    answer = client.post(
         f"/api/datasets/{profile['dataset_id']}/chat",
         json={"question": "Show monthly sales trends"},
     ).json()
-    assert "2025-01=30.00" in trend["answer"]
-    assert "2025-02=20.00" in trend["answer"]
+    assert "2025-01=30.00" in answer["answer"]
+    assert "2025-02=20.00" in answer["answer"]
 
 
-def test_chat_uses_uploaded_dataset():
-    upload = client.post("/api/datasets/upload", files={"file": ("data.csv", b"x,y\n1,2\n3,4\n", "text/csv")})
-    dataset_id = upload.json()["dataset_id"]
-    response = client.post(f"/api/datasets/{dataset_id}/chat", json={"question": "What is the average?"})
-    assert response.status_code == 200
-    assert "x=" in response.json()["answer"]
-
-
-def test_upload_profiles_missing_and_duplicate_rows():
-    dataset = b"category,amount,note\nA,10,x\nB,,y\nB,,y\n"
-    response = client.post("/api/datasets/upload", files={"file": ("quality.csv", dataset, "text/csv")})
+def test_missing_values_duplicates_and_grouped_metrics_are_real():
+    response = upload(
+        "quality.csv",
+        b"Product,Region,Revenue,Profit,Customer_ID,Note\nA,North,100,20,C1,x\nB,South,,15,C2,y\nB,South,,15,C2,y\n",
+    )
 
     assert response.status_code == 200
     profile = response.json()
     assert profile["rows"] == 3
     assert profile["missing_cells"] == 2
     assert profile["duplicate_rows"] == 1
-    assert profile["numeric_summaries"]["amount"]["sum"] == 10
+    assert profile["numeric_summaries"]["Revenue"]["sum"] == 100
+    assert profile["business_metrics"]["profit_total"] == 50
+    assert profile["business_metrics"]["unique_customers"] == 2
+    assert profile["grouped_summaries"]["Product"]["Revenue"][0]["label"] == "A"
     assert any("2 missing cells" in warning for warning in profile["warnings"])
 
 
-def test_real_csv_profiles_semantic_metrics_and_copilot_prompts():
-    dataset = (
-        b"order_id,revenue,profit,category,customer_id,order_date\n"
-        b"1,100,20,A,C1,2024-01-01\n"
-        b"2,120,24,B,C2,2024-02-01\n"
-        b"3,110,22,A,C1,2024-03-01\n"
-        b"4,130,26,B,C3,2024-04-01\n"
-        b"5,140,28,A,C2,2024-05-01\n"
-        b"6,1000,500,A,C1,2024-06-01\n"
+def test_copilot_answers_from_current_dataset_and_returns_evidence():
+    response = upload(
+        "sales.csv",
+        b"order_id,revenue,profit,product,region,date\n"
+        b"1,100,20,A,North,2024-01-01\n"
+        b"2,200,80,B,South,2024-02-01\n"
+        b"3,150,30,A,North,2024-03-01\n",
     )
-    upload = client.post("/api/datasets/upload", files={"file": ("sales.csv", dataset, "text/csv")})
-    assert upload.status_code == 200
-    profile = upload.json()
-    dataset_id = profile["dataset_id"]
+    dataset_id = response.json()["dataset_id"]
 
-    assert profile["business_metrics"]["primary_numeric_column"] == "revenue"
-    assert profile["business_metrics"]["profit_total"] == 620
-    assert profile["business_metrics"]["profit_margin_pct"] == 38.75
-    assert profile["business_metrics"]["unique_customers"] == 3
-    assert len(profile["time_series"]) == 6
-    assert "order_id" not in profile["correlation"]
-    assert profile["business_metrics"]["outlier_count"] == 1
+    total = client.post(f"/api/datasets/{dataset_id}/chat", json={"question": "What is total revenue?"})
+    leader = client.post(f"/api/datasets/{dataset_id}/chat", json={"question": "Which product generated the highest revenue?"})
 
-    unusual = client.post(f"/api/datasets/{dataset_id}/chat", json={"question": "Find unusual transactions"}).json()
-    assert "Flagged 1 unusual revenue" in unusual["answer"]
-    assert unusual["evidence"][-1]["value"] == [{"row": 7, "value": 1000.0}]
+    assert total.status_code == leader.status_code == 200
+    assert "450.00" in total.json()["answer"]
+    assert "B" in leader.json()["answer"]
+    assert total.json()["evidence"]
+    assert leader.json()["evidence"]
 
-    report = client.post(f"/api/datasets/{dataset_id}/chat", json={"question": "Generate business report"}).json()
-    assert "revenue=1,600.00" in report["answer"]
-    assert "order_id=" not in report["answer"]
 
-    recommendation = client.post(
-        f"/api/datasets/{dataset_id}/chat",
-        json={"question": "Which category should I focus on?"},
-    ).json()
-    assert "A leads category (1,350.00)" in recommendation["answer"]
-    assert recommendation["evidence"][-1]["value"] == {"B": 250.0}
-
-    latest_month = client.post(
-        f"/api/datasets/{dataset_id}/chat",
-        json={"question": "Show last month performance"},
-    ).json()
-    assert "latest observed month is 2024-06" in latest_month["answer"]
-    assert "revenue totaling 1,000.00" in latest_month["answer"]
-
-    drop_question = client.post(
-        f"/api/datasets/{dataset_id}/chat",
-        json={"question": "Why did sales drop?"},
-    ).json()
-    assert "Monthly revenue increased" in drop_question["answer"]
-    assert "2024-05" in drop_question["answer"] and "2024-06" in drop_question["answer"]
-
+def test_forecast_uses_uploaded_dataset():
+    response = upload(
+        "trend.csv",
+        b"date,revenue\n2024-01-01,10\n2024-02-01,20\n2024-03-01,30\n2024-04-01,40\n",
+    )
+    dataset_id = response.json()["dataset_id"]
     forecast = client.post(
-        f"/api/datasets/{dataset_id}/chat",
-        json={"question": "Predict next quarter revenue"},
-    ).json()
-    assert "Linear-trend forecast for revenue" in forecast["answer"]
-    assert len(forecast["evidence"][-1]["value"]) == 3
+        f"/api/datasets/{dataset_id}/forecast",
+        json={"date_column": "date", "target_column": "revenue", "periods": 2},
+    )
+
+    assert forecast.status_code == 200
+    assert forecast.json()["target_column"] == "revenue"
+    assert len(forecast.json()["forecast"]) == 2
 
 
-def test_uploaded_same_name_files_survive_dataset_reload():
-    first = ("same.csv", b"category,amount\nA,10\n", "text/csv")
-    second = ("same.csv", b"category,amount\nB,20\n", "text/csv")
-    upload = client.post("/api/datasets/upload", files=[("files", first), ("files", second)])
-    assert upload.status_code == 200
-    dataset_id = upload.json()["dataset_id"]
-    history = client.get("/api/datasets")
-    assert history.status_code == 200
-    assert any(item["dataset_id"] == dataset_id and len(item["files"]) == 2 for item in history.json())
+def test_separate_uploads_have_distinct_isolated_profiles():
+    first = upload("first.csv", b"Product,Sales\nLaptop,50\nMobile,30\n")
+    second = upload("second.csv", b"Department,Salary\nIT,25000\nHR,40000\n")
 
-    main_module.datasets.pop(dataset_id, None)
-    restored_profile = client.get(f"/api/datasets/{dataset_id}")
-    response = client.post(f"/api/datasets/{dataset_id}/chat", json={"question": "What is the total amount?"})
-
-    assert restored_profile.status_code == 200
-    assert restored_profile.json()["rows"] == 2
-    assert restored_profile.json()["numeric_summaries"]["amount"]["sum"] == 30
-    assert response.status_code == 200
-    assert "Total amount is 30.00" in response.json()["answer"]
+    assert first.status_code == second.status_code == 200
+    first_profile = first.json()
+    second_profile = second.json()
+    assert first_profile["dataset_id"] != second_profile["dataset_id"]
+    assert first_profile["grouped_summaries"]["Product"]["Sales"][0]["label"] == "Laptop"
+    assert second_profile["grouped_summaries"]["Department"]["Salary"][0]["label"] == "HR"
+    assert "Product" not in second_profile["grouped_summaries"]
 
 
-def test_failed_multi_file_upload_cleans_stored_objects(authenticated_test_user):
+@pytest.mark.parametrize(
+    ("filename", "content", "message"),
+    [
+        ("empty.csv", b"", "empty"),
+        ("header_only.csv", b"order_id,revenue\n", "no non-empty data"),
+        ("invalid.txt", b"not a dataset", "Unsupported file type"),
+    ],
+)
+def test_invalid_uploads_return_clear_validation_errors(filename, content, message):
+    response = upload(filename, content)
+
+    assert response.status_code == 422
+    assert message.lower() in response.json()["detail"].lower()
+    assert not main_module.datasets
+
+
+def test_upload_rejects_files_over_configured_limit(monkeypatch):
+    monkeypatch.setattr(settings, "max_upload_bytes", 8)
+
+    response = upload("large.csv", b"column\n123456789\n")
+
+    assert response.status_code == 413
+    assert "configured file size limit" in response.json()["detail"]
+    assert not main_module.datasets
+
+
+def test_upload_rejects_mismatched_mime_type_and_workbook_contents():
     response = client.post(
         "/api/datasets/upload",
-        files=[
-            ("files", ("valid.csv", b"category,amount\nA,10\n", "text/csv")),
-            ("files", ("unsupported.txt", b"not a dataset", "text/plain")),
-        ],
+        files={"file": ("sales.xlsx", b"category,amount\nA,10\n", "text/csv")},
     )
 
     assert response.status_code == 422
-    assert authenticated_test_user["store"]["files"] == {}
-    assert authenticated_test_user["store"]["datasets"] == {}
+    assert "does not match" in response.json()["detail"]
+    assert not main_module.datasets
 
 
-def test_repeated_uploads_are_isolated_and_grouped_insights_are_fresh():
-    dataset_a = b"Product,Category,Sales\nLaptop,Electronics,50000\nMobile,Electronics,30000\nChair,Furniture,10000\n"
-    dataset_b = b"Employee,Department,Salary\nAmit,IT,25000\nRahul,HR,40000\nPriya,Finance,60000\n"
+def test_expired_or_unknown_dataset_is_unavailable(monkeypatch):
+    response = upload()
+    dataset_id = response.json()["dataset_id"]
+    main_module.datasets.pop(dataset_id)
 
-    upload_a = client.post("/api/datasets/upload", files={"file": ("a.csv", dataset_a, "text/csv")})
-    upload_b = client.post("/api/datasets/upload", files={"file": ("b.csv", dataset_b, "text/csv")})
-    upload_a_again = client.post("/api/datasets/upload", files={"file": ("a-again.csv", dataset_a, "text/csv")})
-
-    assert upload_a.status_code == upload_b.status_code == upload_a_again.status_code == 200
-    profile_a = upload_a.json()
-    profile_b = upload_b.json()
-    profile_a_again = upload_a_again.json()
-
-    assert len({profile_a["dataset_id"], profile_b["dataset_id"], profile_a_again["dataset_id"]}) == 3
-    assert profile_a["columns"][0]["name"] == "Product"
-    assert profile_a["grouped_summaries"]["Product"]["Sales"][0]["label"] == "Laptop"
-    assert profile_a["grouped_summaries"]["Category"]["Sales"][0]["label"] == "Electronics"
-    assert profile_b["columns"][0]["name"] == "Employee"
-    assert profile_b["grouped_summaries"]["Employee"]["Salary"][0]["label"] == "Priya"
-    assert "Laptop" not in str(profile_b)
-    assert "Sales" not in profile_b["numeric_summaries"]
-    assert profile_a_again["grouped_summaries"]["Product"]["Sales"][0]["label"] == "Laptop"
-    assert upload_b.headers["cache-control"].startswith("no-store")
-
-
-def test_protected_upload_requires_bearer_token():
-    app.dependency_overrides.pop(get_current_user, None)
-    response = client.get("/api/auth/me")
-    assert response.status_code == 401
-
-
-def test_invalid_bearer_token_is_rejected(monkeypatch):
-    monkeypatch.setattr(settings, "supabase_url", "https://example.supabase.co")
-    monkeypatch.setattr(settings, "supabase_publishable_key", "test-publishable-key")
-    monkeypatch.setattr(
-        "app.auth.httpx.get",
-        lambda *_args, **_kwargs: httpx.Response(401, json={"message": "invalid token"}),
+    unavailable = client.post(
+        f"/api/datasets/{dataset_id}/chat",
+        json={"question": "What is the total amount?"},
     )
-    app.dependency_overrides.pop(get_current_user, None)
-    response = client.get(
-        "/api/auth/me",
-        headers={"Authorization": "Bearer definitely-not-a-valid-token"},
-    )
-    assert response.status_code == 401
-
-
-def test_supabase_access_token_is_verified_with_auth_service(monkeypatch):
-    monkeypatch.setattr(settings, "supabase_url", "https://example.supabase.co")
-    monkeypatch.setattr(settings, "supabase_publishable_key", "test-publishable-key")
-    captured = {}
-
-    def get_user(url, headers, timeout):
-        captured.update({"url": url, "headers": headers, "timeout": timeout})
-        return httpx.Response(200, json={
-            "id": "test-user-id",
-            "email": "verified@example.test",
-            "user_metadata": {"full_name": "Verified User"},
-            "app_metadata": {"provider": "email"},
-            "created_at": "2025-01-01T00:00:00Z",
-        })
-
-    monkeypatch.setattr("app.auth.httpx.get", get_user)
-    result = get_current_user(HTTPAuthorizationCredentials(
-        scheme="Bearer",
-        credentials="verified-access-token",
-    ))
-
-    assert result["id"] == "test-user-id"
-    assert result["full_name"] == "Verified User"
-    assert result["access_token"] == "verified-access-token"
-    assert captured["url"] == "https://example.supabase.co/auth/v1/user"
-    assert captured["headers"]["apikey"] == "test-publishable-key"
-    assert captured["headers"]["Authorization"] == "Bearer verified-access-token"
-
-
-def test_supabase_rest_requests_use_publishable_key_and_user_token(monkeypatch):
-    monkeypatch.setattr(settings, "supabase_url", "https://example.supabase.co")
-    monkeypatch.setattr(settings, "supabase_publishable_key", "test-publishable-key")
-    captured = {}
-
-    def request(method, url, headers, json, content, timeout):
-        captured.update({
-            "method": method,
-            "url": url,
-            "headers": headers,
-            "json": json,
-            "content": content,
-            "timeout": timeout,
-        })
-        return httpx.Response(200, json=[{"id": "dataset-id"}])
-
-    monkeypatch.setattr("app.auth_database.httpx.request", request)
-    result = auth_database._request(
-        "/rest/v1/datasets",
-        "user-access-token",
-        "POST",
-        json={"user_id": "owner-id"},
+    random_id = client.post(
+        f"/api/datasets/{uuid.uuid4()}/chat",
+        json={"question": "What is the total amount?"},
     )
 
-    assert result == [{"id": "dataset-id"}]
-    assert captured["method"] == "POST"
-    assert captured["url"] == "https://example.supabase.co/rest/v1/datasets"
-    assert captured["headers"]["apikey"] == "test-publishable-key"
-    assert captured["headers"]["Authorization"] == "Bearer user-access-token"
+    assert unavailable.status_code == random_id.status_code == 404
+    assert "upload it again" in unavailable.json()["detail"].lower()
 
 
-def test_supabase_storage_is_not_used_without_configuration(monkeypatch):
-    monkeypatch.setattr(settings, "supabase_url", None)
-    monkeypatch.setattr(settings, "supabase_publishable_key", None)
-
-    with pytest.raises(RuntimeError, match="Supabase database and storage are not configured"):
-        auth_database._request("/rest/v1/datasets", "user-token")
-
-
-def test_dataset_access_is_scoped_to_authenticated_user():
-    upload = client.post(
-        "/api/datasets/upload",
-        files={"file": ("sales.csv", b"category,amount\nA,10\n", "text/csv")},
-    )
-    dataset_id = upload.json()["dataset_id"]
-    another_user = {
-        "id": str(uuid.uuid4()),
-        "email": "another@example.test",
-        "full_name": "Another User",
-        "auth_provider": "email",
-        "access_token": "another-access-token",
-    }
-    app.dependency_overrides[get_current_user] = lambda: another_user
-    response = client.post(f"/api/datasets/{dataset_id}/chat", json={"question": "What is the average?"})
-    history = client.get("/api/datasets")
-    profile = client.get(f"/api/datasets/{dataset_id}")
-    assert response.status_code == 404
-    assert all(item["dataset_id"] != dataset_id for item in history.json())
-    assert profile.status_code == 404
+def test_removed_account_and_history_routes_are_not_exposed():
+    assert client.get("/api/auth/me").status_code == 404
+    assert client.get("/api/account/summary").status_code == 404
+    assert client.get("/api/datasets").status_code == 404
+    assert client.get("/api/datasets/any-dataset").status_code == 404

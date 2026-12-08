@@ -1,48 +1,58 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Sparkles, ArrowRight, Play, Check, Shield, TrendingUp, Star, FileText } from 'lucide-react';
+import { Sparkles, ArrowRight, Play, Check, Database } from 'lucide-react';
 import UploadSection from '../components/UploadSection';
 import LiveFlowVisual from '../components/LiveFlowVisual';
+import { ANALYSIS_LIMIT } from '../services/analysisUsage';
 
 const TRUST_BADGES = [
-  'Apple Vision Inspired',
-  'Predictive Risk Engine',
-  'Real-Time Ingestion Ticker',
-  'SOC-2 Compliant Vault'
+  'CSV and Excel support',
+  'Calculated from your dataset',
+  'No account required',
+  'Five analyses per browser'
 ];
 
 const FEATURES = [
-  { title: 'CSV Analytics', desc: 'Ingest and parse comma-separated text files instantly.' },
-  { title: 'Excel Analytics', desc: 'Direct mapping of multi-sheet spreadsheet worksheets.' },
-  { title: 'Dataset Analytics', desc: 'Explore schema, distributions, missing values, duplicates, and grouped summaries.' },
-  { title: 'Document Ingestion', desc: 'Process supported PDF files alongside structured datasets.' },
-  { title: 'Dataset Isolation', desc: 'Keep analysis results scoped to the authenticated dataset owner.' },
-  { title: 'AI Insights', desc: 'Auto-detect patterns and generate intelligent boardroom summaries.' },
-  { title: 'Data Cleaning', desc: 'Isolation forest anomaly quarantine and datetime UTC normalisation.' },
-  { title: 'Dashboard Builder', desc: 'Drag-and-drop workspace layout with custom visual panels.' },
-  { title: 'Predictive Analytics', desc: 'Prophet regression models, demand forecasts, and risk scores.' },
-  { title: 'Report Generation', desc: 'Compile multi-format courtroom summaries and executive stories.' },
-  { title: 'Auto Visualization', desc: 'Intelligent rendering picks the ideal charts for your dimensions.' },
-  { title: 'Time-Series Analysis', desc: 'Identify date-based trends when the uploaded data supports them.' },
-  { title: 'Business Intelligence', desc: 'Fuse multiple sources into unified relational workspaces.' },
-  { title: 'Data Storytelling', desc: 'Let AI write textual narrative stories detailing weekly trends.' },
-  { title: 'AI Recommendations', desc: 'Autonomous actions for inventory, CAC reduction, or campaigns.' }
+  { title: 'CSV and Excel uploads', desc: 'Analyze CSV, XLS, or XLSX files and select a worksheet when available.' },
+  { title: 'Dataset preview', desc: 'Review source rows and detected column types before exploring results.' },
+  { title: 'Data profiling', desc: 'See row counts, missing values, duplicates, summaries, and correlations.' },
+  { title: 'Calculated KPIs', desc: 'Show relevant totals and averages only when the uploaded columns support them.' },
+  { title: 'Category analysis', desc: 'Compare products, categories, and other groups using actual records.' },
+  { title: 'Regional analysis', desc: 'Compare regional performance when geographic fields are present.' },
+  { title: 'Trend charts', desc: 'Explore date-based patterns when the dataset includes usable dates.' },
+  { title: 'Interactive charts', desc: 'View supported distributions, comparisons, and numerical relationships.' },
+  { title: 'Dataset insights', desc: 'Review findings tied to calculated values in the current dataset.' },
+  { title: 'Data Copilot', desc: 'Ask questions and receive answers grounded in uploaded data.' },
+  { title: 'Forecasting', desc: 'Project a selected metric only when sufficient dated observations exist.' },
+  { title: 'Filters', desc: 'Narrow supported profiles and results by relevant dataset fields.' },
+  { title: 'Data quality', desc: 'Identify missing cells and duplicate rows without modifying source data.' },
+  { title: 'Correlation analysis', desc: 'Inspect relationships between numeric columns when available.' },
+  { title: 'Browser usage limit', desc: 'Track up to five successful analyses in this browser.' }
 ];
 
 const WORKFLOW_STEPS = [
-  { step: '01', title: 'Upload Data', desc: 'Drop local files or hook API/database credentials to ingest.' },
-  { step: '02', title: 'Data Profiling & Clean', desc: 'Isolation forest isolates anomalies while DeepClean maps schema datatypes.' },
-  { step: '03', title: 'Trend Analysis', desc: 'Real-time correlation sweeps, regression checks, and pattern indicators.' },
-  { step: '04', title: 'Executive Insights', desc: 'Boardroom reports, predictive confidence dials, and AI narrative stories.' }
+  { step: '01', title: 'Upload Data', desc: 'Select a supported CSV or Excel file to begin.' },
+  { step: '02', title: 'Profile Data', desc: 'Review detected columns, missing values, duplicates, and summaries.' },
+  { step: '03', title: 'Explore Trends', desc: 'Use charts and filters that match the uploaded data.' },
+  { step: '04', title: 'Ask Questions', desc: 'Get evidence-backed answers and forecasts when the data supports them.' }
 ];
 
-const TESTIMONIALS = [
-  { name: 'Sarah Jenkins', role: 'Head of Analytics at CapitalCorp', text: 'DataLensAI transformed our trading data onboarding. What used to take our analysts two days now takes seconds. The predictive modeling is highly accurate.', logo: 'CLOUD' },
-  { name: 'David Chen', role: 'VP of Data at Quantbox', text: 'The fusion of vision-style data feeds with autonomous AI summarization is unmatched. Our managers ask natural questions and get instant charts.', logo: 'BOX' },
-  { name: 'Elena Rostova', role: 'Chief Architect at CyberPartners', text: 'This platform fits perfectly alongside Snowflake and Databricks. The absolute premium liquid glass UI feels like a true future operating system.', logo: 'SNOW' }
+const CAPABILITY_HIGHLIGHTS = [
+  { name: 'Data quality', role: 'Profile', text: 'Inspect detected types, missing cells, duplicates, and numeric summaries before drawing conclusions.' },
+  { name: 'Business metrics', role: 'Calculate', text: 'View revenue, profit, order, and quantity metrics only when matching fields are available.' },
+  { name: 'Dataset Copilot', role: 'Ask', text: 'Explore the uploaded records with answers that include supporting values and acknowledge unavailable data.' }
 ];
 
-export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComplete, onUploadStart }) {
+export default function LandingPage({
+  onEnterDemo,
+  onStartIngest,
+  onUploadComplete,
+  onUploadStart,
+  analysisCount = 0,
+  usageReady = false,
+  usageError = '',
+  onUsageChange,
+}) {
   return (
     <div style={{ width: '100%' }}>
       
@@ -69,17 +79,20 @@ export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComple
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <div style={{ width: '10px', height: '10px', background: 'var(--neon-cyan)', boxShadow: '0 0 8px var(--neon-cyan-glow)', borderRadius: '50%' }} />
-          <h1 style={{ fontSize: '1.05rem', fontWeight: 'bold', letterSpacing: '0.08em', fontFamily: 'var(--font-mono)', color: 'var(--text-primary)' }}>DATALENSAI</h1>
+          <div>
+            <h1 style={{ fontSize: '1.05rem', fontWeight: 'bold', letterSpacing: '0.08em', fontFamily: 'var(--font-mono)', color: 'var(--text-primary)' }}>DataLensAI</h1>
+            <span style={{ display: 'block', marginTop: '2px', color: 'var(--text-muted)', fontSize: '0.62rem', letterSpacing: '0.02em' }}>Created by Piyush Agar</span>
+          </div>
         </div>
 
         <nav style={{ display: 'flex', gap: '24px', fontSize: '0.82rem', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.05em' }} className="nav-menu">
           <a href="#how-it-works" style={{ color: 'var(--text-secondary)', textDecoration: 'none', transition: 'color 0.15s' }}>Workflow</a>
           <a href="#features" style={{ color: 'var(--text-secondary)', textDecoration: 'none', transition: 'color 0.15s' }}>Capabilities</a>
-          <a href="#features" style={{ color: 'var(--text-secondary)', textDecoration: 'none', transition: 'color 0.15s' }}>Capabilities</a>
+          <a href="#upload" style={{ color: 'var(--text-secondary)', textDecoration: 'none', transition: 'color 0.15s' }}>Upload</a>
         </nav>
 
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <button onClick={onEnterDemo} className="btn-primary" style={{ padding: '10px 20px', fontSize: '0.8rem', borderRadius: '8px' }}>Access Terminal</button>
+          <button onClick={onEnterDemo} className="btn-primary" style={{ padding: '10px 20px', fontSize: '0.8rem', borderRadius: '8px' }}>Go to upload</button>
         </div>
       </header>
 
@@ -106,7 +119,7 @@ export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComple
             transition={{ duration: 0.6 }}
             style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
           >
-            <div style={{ display: 'inline-flex', alignSelf: 'flex-start', padding: '6px 12px', borderRadius: '20px', background: 'rgba(37, 99, 235, 0.08)', border: '1px solid rgba(37, 99, 235, 0.2)', color: 'var(--primary)', fontSize: '0.75rem', fontWeight: 'bold', letterSpacing: '0.08em', fontFamily: 'var(--font-mono)' }}>
+            <div style={{ display: 'inline-flex', alignSelf: 'flex-start', padding: '6px 12px', borderRadius: '20px', background: 'rgba(101, 88, 232, 0.08)', border: '1px solid rgba(101, 88, 232, 0.18)', color: 'var(--primary)', fontSize: '0.75rem', fontWeight: 'bold', letterSpacing: '0.08em', fontFamily: 'var(--font-mono)' }}>
               <Sparkles size={12} style={{ marginRight: '6px' }} />
               <span>BUSINESS DATA INTELLIGENCE</span>
             </div>
@@ -116,7 +129,7 @@ export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComple
             </h2>
 
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: '1.6', maxWidth: '480px' }}>
-              Upload CSV, Excel, JSON, or PDF files. DataLensAI profiles the real records, surfaces meaningful patterns, and keeps each analysis tied to its source dataset.
+              Upload CSV or Excel files. DataLensAI profiles the actual records and surfaces patterns supported by the selected dataset.
             </p>
 
             <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
@@ -149,8 +162,6 @@ export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComple
             style={{ position: 'relative', height: '380px', width: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center' }}
           >
             <motion.div
-              animate={{ y: [-6, 6, -6] }}
-              transition={{ repeat: Infinity, duration: 5, ease: 'easeInOut' }}
               className="glass-card"
               style={{
                 width: '95%',
@@ -159,7 +170,7 @@ export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComple
                 padding: '20px',
                 background: 'var(--bg-card)',
                 border: '1px solid var(--border-glow)',
-                boxShadow: '0 15px 35px rgba(15, 23, 42, 0.1), 0 0 20px rgba(91, 127, 255, 0.05)',
+                boxShadow: '0 10px 24px rgba(32, 35, 56, 0.08)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '12px',
@@ -179,33 +190,29 @@ export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComple
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                     <div className="glass-card" style={{ padding: '8px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '8px', fontSize: '0.65rem', border: '1px solid rgba(255, 255, 255, 0.15)' }}>
-                      <span style={{ color: 'var(--text-secondary)' }}>MOM REVENUE</span>
-                      <div style={{ fontSize: '0.9rem', fontWeight: 'bold', fontFamily: 'var(--font-mono)', marginTop: '2px', color: 'var(--neon-cyan)' }}>$348.2K</div>
+                      <span style={{ color: 'var(--text-secondary)' }}>REVENUE</span>
+                      <div style={{ fontSize: '0.7rem', fontWeight: 'bold', marginTop: '4px', color: 'var(--text-primary)' }}>Calculated after upload</div>
                     </div>
                     <div className="glass-card" style={{ padding: '8px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '8px', fontSize: '0.65rem', border: '1px solid rgba(255, 255, 255, 0.15)' }}>
-                      <span style={{ color: 'var(--text-secondary)' }}>FORECAST ACC.</span>
-                      <div style={{ fontSize: '0.9rem', fontWeight: 'bold', fontFamily: 'var(--font-mono)', marginTop: '2px', color: 'var(--neon-cyan)' }}>98.42%</div>
+                      <span style={{ color: 'var(--text-secondary)' }}>ORDERS</span>
+                      <div style={{ fontSize: '0.7rem', fontWeight: 'bold', marginTop: '4px', color: 'var(--text-primary)' }}>Calculated after upload</div>
                     </div>
                   </div>
                   <div className="glass-card" style={{ flex: 1, padding: '8px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '8px', display: 'flex', flexDirection: 'column', border: '1px solid rgba(255, 255, 255, 0.15)' }}>
-                    <span style={{ fontSize: '0.6rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Predictive Revenue Wave</span>
-                    <svg viewBox="0 0 200 60" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
-                      <path d="M 0 45 Q 40 35 80 15 T 160 25 T 200 5" fill="none" stroke="var(--neon-cyan)" strokeWidth="2.5" />
-                      <path d="M 0 45 Q 40 35 80 15 T 160 25 T 200 5 L 200 60 L 0 60 Z" fill="rgba(91, 127, 255, 0.05)" />
-                    </svg>
+                    <span style={{ fontSize: '0.6rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Charts from your data</span>
+                    <div style={{ flex: 1, display: 'grid', placeItems: 'center', color: 'var(--text-secondary)', fontSize: '0.7rem', textAlign: 'center' }}>
+                      Trends appear when supported by your columns.
+                    </div>
                   </div>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <div className="glass-card" style={{ flex: 1, padding: '8px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '8px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', border: '1px solid rgba(255, 255, 255, 0.15)' }}>
-                    <svg viewBox="0 0 40 40" style={{ width: '40px', height: '40px' }}>
-                      <circle cx="20" cy="20" r="14" fill="none" stroke="rgba(17,24,39,0.05)" strokeWidth="4" />
-                      <circle cx="20" cy="20" r="14" fill="none" stroke="var(--neon-gold)" strokeWidth="4" strokeDasharray="50 100" />
-                    </svg>
-                    <span style={{ fontSize: '0.55rem', color: 'var(--text-secondary)', marginTop: '4px' }}>DB load</span>
+                    <Database size={22} style={{ color: 'var(--primary)' }} />
+                    <span style={{ fontSize: '0.62rem', color: 'var(--text-secondary)', marginTop: '8px', textAlign: 'center' }}>Data quality and column types</span>
                   </div>
                   <div className="glass-card" style={{ padding: '8px', background: 'rgba(255, 255, 255, 0.08)', borderRadius: '8px', fontSize: '0.55rem', display: 'flex', flexDirection: 'column', gap: '2px', border: '1px solid rgba(255, 255, 255, 0.15)' }}>
-                    <div><span style={{ color: 'var(--neon-cyan)' }}>●</span> AutoClean active</div>
-                    <div><span style={{ color: 'var(--neon-cyan)' }}>●</span> S3 pipelines sync</div>
+                    <div><span style={{ color: 'var(--primary)' }}>●</span> No account required</div>
+                    <div><span style={{ color: 'var(--primary)' }}>●</span> Actual data only</div>
                   </div>
                 </div>
               </div>
@@ -213,8 +220,6 @@ export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComple
 
             {/* Smaller secondary floating cards */}
             <motion.div
-              animate={{ y: [3, -3, 3] }}
-              transition={{ repeat: Infinity, duration: 4, ease: 'easeInOut' }}
               className="glass-card"
               style={{
                 position: 'absolute',
@@ -229,8 +234,8 @@ export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComple
                 zIndex: 10
               }}
             >
-              <div style={{ fontSize: '0.65rem', color: 'var(--neon-gold)', fontFamily: 'var(--font-mono)', fontWeight: 'bold' }}>AI NARRATIVE REPORT</div>
-              <p style={{ fontSize: '0.72rem', marginTop: '4px', lineHeight: '1.3' }}>Revenue forecast increased 18.7% QoQ due to system optimization.</p>
+              <div style={{ fontSize: '0.65rem', color: 'var(--primary)', fontFamily: 'var(--font-mono)', fontWeight: 'bold' }}>DATA-GROUNDED INSIGHTS</div>
+              <p style={{ fontSize: '0.72rem', marginTop: '4px', lineHeight: '1.3' }}>Insights are calculated from the file you upload.</p>
             </motion.div>
           </motion.div>
 
@@ -238,15 +243,27 @@ export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComple
       </section>
 
       {/* Upload */}
-      <section style={{ padding: '60px 0', background: 'rgba(255, 255, 255, 0.02)', borderTop: '1px solid var(--border-glow)', borderBottom: '1px solid var(--border-glow)' }}>
+      <section id="upload" style={{ padding: '60px 0', background: 'rgba(255, 255, 255, 0.02)', borderTop: '1px solid var(--border-glow)', borderBottom: '1px solid var(--border-glow)' }}>
         <div className="landing-container">
           <div style={{ textAlign: 'center', marginBottom: '30px' }}>
-            <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--neon-gold)', fontFamily: 'var(--font-mono)', fontWeight: 'bold' }}>
+            <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--primary)', fontFamily: 'var(--font-mono)', fontWeight: 'bold' }}>
               Data Ingestion Channel
             </span>
             <h3 style={{ fontSize: '1.8rem', fontWeight: 'bold' }}>Ingest Your Dataset</h3>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.75rem', marginTop: '6px' }}>
+              {usageReady
+                ? `${Math.max(0, ANALYSIS_LIMIT - analysisCount)} of ${ANALYSIS_LIMIT} analyses remaining`
+                : 'Checking available analyses…'}
+            </p>
           </div>
-          <UploadSection onUploadComplete={onUploadComplete} onUploadStart={onUploadStart} />
+          <UploadSection
+            onUploadComplete={onUploadComplete}
+            onUploadStart={onUploadStart}
+            analysisCount={analysisCount}
+            usageReady={usageReady}
+            usageError={usageError}
+            onUsageChange={onUsageChange}
+          />
         </div>
       </section>
 
@@ -310,33 +327,32 @@ export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComple
         </div>
       </section>
 
-      {/* Testimonials */}
+      {/* Capability highlights */}
       <section style={{ padding: '80px 0' }}>
         <div className="landing-container">
           <div style={{ textAlign: 'center', marginBottom: '50px' }}>
-            <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--neon-cyan)', fontFamily: 'var(--font-mono)', fontWeight: 'bold' }}>
-              Financial Audits
+            <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--primary)', fontFamily: 'var(--font-mono)', fontWeight: 'bold' }}>
+              Data-Led Analysis
             </span>
-            <h3 style={{ fontSize: '2rem', fontWeight: 'bold' }}>Approved by Quants & Data Architects</h3>
+            <h3 style={{ fontSize: '2rem', fontWeight: 'bold' }}>Explore your data with confidence</h3>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px' }}>
-            {TESTIMONIALS.map((t, idx) => (
+            {CAPABILITY_HIGHLIGHTS.map((highlight, idx) => (
               <div 
                 key={idx} 
                 className="glass-card" 
                 style={{ padding: '24px', borderRadius: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}
               >
-                <div style={{ display: 'flex', gap: '2px', color: 'var(--neon-gold)' }}>
-                  {Array.from({ length: 5 }).map((_, i) => <Star key={i} size={12} fill="var(--neon-gold)" stroke="none" />)}
+                <div style={{ fontSize: '0.68rem', color: 'var(--primary)', fontWeight: 'bold', letterSpacing: '0.08em' }}>
+                  {highlight.role.toUpperCase()}
                 </div>
-                <p style={{ color: 'var(--text-primary)', fontSize: '0.82rem', lineHeight: '1.4', fontStyle: 'italic' }}>
-                  "{t.text}"
+                <h4 style={{ color: 'var(--text-primary)', fontSize: '0.95rem', fontWeight: 'bold' }}>
+                  {highlight.name}
+                </h4>
+                <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', lineHeight: '1.4' }}>
+                  {highlight.text}
                 </p>
-                <div style={{ marginTop: 'auto', borderTop: '1px solid var(--border-glow)', paddingTop: '10px' }}>
-                  <div style={{ fontWeight: 'bold', fontSize: '0.85rem' }}>{t.name}</div>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>{t.role}</div>
-                </div>
               </div>
             ))}
           </div>
@@ -349,7 +365,7 @@ export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComple
           <div>
             <h1 style={{ fontSize: '1.1rem', fontWeight: 'bold', marginBottom: '12px', letterSpacing: '0.05em', fontFamily: 'var(--font-mono)', color: 'var(--text-primary)' }}>DATALENSAI</h1>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', lineHeight: '1.4', maxWidth: '240px' }}>
-              Vision-inspired neural intelligence terminal mapping decentralized cloud data structures into boardroom insights and predictive models.
+              Analyze CSV and Excel datasets with source-grounded summaries, charts, and insights.
             </p>
           </div>
           {['Product', 'Terminals', 'Documentation', 'Resources'].map((colTitle, idx) => (
@@ -365,7 +381,7 @@ export default function LandingPage({ onEnterDemo, onStartIngest, onUploadComple
 
         <div className="landing-container" style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-glow)', paddingTop: '16px', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
           <span>© 2026 DataLensAI — Owned by Piyush Agar</span>
-          <span>Secure local analytics workspace</span>
+          <span>Created by Piyush Agar</span>
         </div>
       </footer>
 

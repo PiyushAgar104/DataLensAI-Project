@@ -22,14 +22,14 @@ export default function AiNarrator({ dataProfile }) {
     <div className="glass-card" style={{ padding: '24px', borderRadius: '12px', height: '100%', display: 'flex', flexDirection: 'column', gap: '16px' }}>
       
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(91,127,255,0.12)', paddingBottom: '12px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-glow)', paddingBottom: '12px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Sparkles size={16} className="glow-cyan" />
           <h3 style={{ fontSize: '1.1rem', fontWeight: 'bold' }}>Dataset Insights</h3>
         </div>
 
         {/* Tab switchers */}
-        <div style={{ display: 'flex', gap: '4px', background: 'rgba(91,127,255,0.03)', padding: '3px', borderRadius: '6px', border: '1px solid rgba(91,127,255,0.05)' }}>
+        <div style={{ display: 'flex', gap: '4px', background: 'rgba(101, 88, 232, 0.035)', padding: '3px', borderRadius: '6px', border: '1px solid var(--border-glow)' }}>
           {[
             { id: 'summary', label: 'Executive Summary' },
             { id: 'story', label: 'Story Mode' },

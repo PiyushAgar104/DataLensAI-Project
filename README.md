@@ -1,42 +1,40 @@
 # DataLensAI
 
-DataLensAI is a React/Vite application with a FastAPI analytics API. It supports CSV, Excel, JSON, and PDF uploads, dataset-grounded profiling and insights, Copilot analysis, forecasting, and AutoML. Authentication, PostgreSQL metadata, and private dataset files use Supabase.
+DataLensAI is an upload-first analytics app built with React, Vite, and FastAPI. Upload a CSV or Excel workbook to see a dataset profile, data-quality checks, calculated metrics, trends, grounded recommendations, and a dataset question interface.
 
-## Setup
+## Run locally
 
-Requirements: Node.js 18+, Python 3.10+, and a Supabase project.
+Requirements: Node.js 18+ and Python 3.10+.
 
-1. Run `backend/migrations/001_supabase_core.sql` in the Supabase SQL Editor.
-2. Copy `.env.example` to `.env` and `backend/.env.example` to `backend/.env`.
-3. Configure the values below in the local environment files and hosting dashboards.
-4. Install dependencies with `npm install` and `pip install -r backend/requirements.txt`.
-5. Start FastAPI with `python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000`; start Vite with `npm run dev`.
+```powershell
+npm install
+pip install -r backend\requirements.txt
+python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+```
 
-The migration creates user profiles, dataset and file metadata, analysis history, RLS policies, and a private `datasets` Storage bucket. It does not create billing, payment, or subscription tables.
+In another terminal, run `npm run dev`. The Vite development build uses `http://localhost:8000` for the API by default. Set `VITE_API_BASE_URL` only when the API is hosted at a separate origin.
 
-## Environment variables
+## Environment
 
-| Variable | Where | Purpose |
-|---|---|---|
-| `VITE_API_BASE_URL` | Frontend build environment | HTTPS origin of the FastAPI backend. Leave empty when the API is served by this Vercel project. |
-| `VITE_SUPABASE_URL` | Frontend build environment | Supabase project URL. |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Frontend build environment | Supabase publishable key; safe for browser use when RLS is enabled. |
-| `SUPABASE_URL` | FastAPI environment | Same Supabase project URL. |
-| `SUPABASE_PUBLISHABLE_KEY` | FastAPI environment | Same publishable key; the API uses the user's bearer token and RLS, not a service-role key. |
-| `ALLOWED_ORIGINS` | FastAPI environment | Comma-separated frontend origins, including the production Vercel URL. |
-| `MAX_UPLOAD_BYTES` | FastAPI environment | Maximum upload size; defaults to 50 MiB. |
-| `DATASET_TTL_SECONDS` | FastAPI environment | In-memory cache duration; persistent files and metadata remain in Supabase. |
-| `LLM_API_KEY`, `LLM_MODEL` | FastAPI environment | Optional server-side AI provider configuration. |
+| Variable | Purpose |
+|---|---|
+| `VITE_API_BASE_URL` | Optional API origin. Leave empty when the API is served on the same origin. |
+| `ALLOWED_ORIGINS` | Comma-separated frontend origins when the API is hosted separately. |
+| `MAX_UPLOAD_BYTES` | Upload limit in bytes; defaults to 50 MiB. |
+| `DATASET_TTL_SECONDS` | Lifetime of the temporary in-memory dataset cache; defaults to one hour. |
 
-Get the project URL and publishable key from Supabase **Project Settings → API**. Never use or expose a Supabase secret/service-role key. A secret key was included in the setup conversation; rotate it in Supabase and do not configure it in this application.
+Copy `.env.example` and `backend/.env.example` if you need local overrides. No account, external AI key, or database is required.
 
-For Vercel, add the three `VITE_*` variables to the frontend project's environment settings and redeploy after changing them. For the backend host, set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `ALLOWED_ORIGINS`. `ALLOWED_ORIGINS` must contain the exact deployed frontend origin, without a trailing slash. The Storage bucket name is fixed as `datasets` and is created by the SQL migration.
+## Deployment and data handling
 
-## Validation
+The Vercel configuration routes `/api/*` to `api/index.py`. For a same-origin Vercel deployment, leave `VITE_API_BASE_URL` empty; for a separately hosted API, set it to that API's HTTPS origin and configure `ALLOWED_ORIGINS`.
+
+Uploaded file contents are processed by the API and held temporarily in memory for Copilot and forecast requests. Serverless instances can restart or route later requests elsewhere, so those follow-up requests may ask you to upload again. There is no persistent dataset history. The five-analysis browser limit is stored in `localStorage` and is a convenience limit, not a secure quota.
+
+## Checks
 
 ```powershell
 python -m pytest backend\tests -q
+npm run test:usage
 npm run build
 ```
-
-The API health endpoint is `GET /health`. The Vercel deployment uses `api/index.py` for `/api/*`; set `VITE_API_BASE_URL` only when FastAPI is hosted separately.

@@ -210,7 +210,7 @@ def answer_question(frame: pd.DataFrame, question: str, history: list[dict[str, 
             f"{item['date'][:10]}={_money(item['value'])}" for item in forecast_values
         )
         return {
-            "answer": f"Linear-trend forecast for {metric} ({result['frequency']} periods): {rendered}. Prediction intervals are included in the evidence; this is a statistical projection, not a guarantee.",
+            "answer": f"{result['method']} forecast for {metric} ({result['frequency']} periods): {rendered}. Prediction intervals are included in the evidence; this is a statistical projection, not a guarantee.",
             "evidence": evidence,
         }
 

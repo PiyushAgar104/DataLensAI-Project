@@ -75,8 +75,8 @@ export default function DataChat({ datasetId }) {
           <Sparkles size={16} className="glow-cyan" />
         </div>
         <div>
-          <h3 style={{ fontSize: '0.95rem', fontWeight: 'bold' }}>LensIQ — AI Data Analyst</h3>
-          <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Dataset-grounded analysis</span>
+          <h3 style={{ fontSize: '0.95rem', fontWeight: 'bold' }}>LensIQ — Dataset Copilot</h3>
+          <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Answers calculated from the uploaded dataset</span>
         </div>
       </div>
 

@@ -17,18 +17,20 @@ from app.config import settings
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def _session_cookie_kwargs() -> dict[str, Any]:
-    return {
+def _session_cookie_kwargs(remember: bool = True) -> dict[str, Any]:
+    options = {
         "httponly": True,
         "secure": settings.production_cookie_secure,
         "samesite": "none" if settings.production_cookie_secure else "lax",
-        "max_age": settings.session_ttl_seconds,
         "path": "/",
     }
+    if remember:
+        options["max_age"] = settings.session_ttl_seconds
+    return options
 
 
-def set_session_cookie(response: Any, token: str) -> None:
-    response.set_cookie(settings.session_cookie_name, token, **_session_cookie_kwargs())
+def set_session_cookie(response: Any, token: str, remember: bool = True) -> None:
+    response.set_cookie(settings.session_cookie_name, token, **_session_cookie_kwargs(remember))
 
 
 def clear_session_cookie(response: Any) -> None:

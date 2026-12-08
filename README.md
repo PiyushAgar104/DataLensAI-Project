@@ -57,7 +57,7 @@ In a second terminal:
 
 ```powershell
 npm install
-$env:VITE_API_URL = "http://localhost:8000"
+$env:VITE_API_BASE_URL = "http://localhost:8000"
 npm run dev -- --host 127.0.0.1 --port 5173
 ```
 
@@ -77,7 +77,7 @@ For Google OAuth, create an OAuth 2.0 Web application client in Google Cloud Con
 
 | Variable | Used by | Purpose |
 |---|---|---|
-| `VITE_API_URL` | Frontend | FastAPI base URL |
+| `VITE_API_BASE_URL` | Frontend | FastAPI base URL; leave empty for same-origin Vercel functions |
 | `APP_NAME` | Backend | API application name |
 | `ALLOWED_ORIGINS` | Backend | Comma-separated browser origins |
 | `MAX_UPLOAD_BYTES` | Backend | Maximum upload batch size |
@@ -115,7 +115,7 @@ The backend health check is `GET /health`. The frontend build output is generate
 
 ## Deployment notes
 
-- Deploy the frontend as a Vite static site and set `VITE_API_URL` to the deployed FastAPI URL.
+- Deploy the frontend as a Vite static site. Set `VITE_API_BASE_URL` to the deployed FastAPI origin when it is hosted separately; leave it empty when the FastAPI function is served from the same Vercel project.
 - Deploy the backend with `python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT` or the equivalent platform command.
 - Persist the configured SQLite database path and payment screenshot directory.
 - Configure CORS with the deployed frontend origin.
@@ -133,7 +133,7 @@ Set `FRONTEND_PUBLIC_URL`, `BACKEND_PUBLIC_URL`, `ALLOWED_ORIGINS`, Google OAuth
 
 ### Vercel frontend
 
-Set the project root to the repository root, build command to `npm run build`, and output directory to `dist`. Set `VITE_API_URL` to the Render backend URL. Ensure the backend allows the exact Vercel origin in `ALLOWED_ORIGINS`.
+Set the project root to the repository root, build command to `npm run build`, and output directory to `dist`. For the in-project Vercel FastAPI function, leave `VITE_API_BASE_URL` unset or empty. If using a separate backend, set it to that backend's HTTPS origin and set backend `ALLOWED_ORIGINS` (and `FRONTEND_PUBLIC_URL`) to the exact Vercel frontend origin.
 
 ### Google OAuth configuration
 

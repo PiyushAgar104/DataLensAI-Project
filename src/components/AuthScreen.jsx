@@ -14,7 +14,7 @@ function validPassword(password) {
   return password.length >= 8 && /[A-Za-z]/.test(password) && /\d/.test(password);
 }
 
-export default function AuthScreen() {
+export default function AuthScreen({ connectionError = '' }) {
   const { login, signup, resetPassword, completePasswordReset } = useAuth();
   const initialResetToken = new URLSearchParams(window.location.search).get('reset_token');
   const [mode, setMode] = useState(initialResetToken ? 'reset' : 'login');
@@ -73,7 +73,7 @@ export default function AuthScreen() {
     setBusy(true);
     try {
       if (mode === 'signup') await signup(form.name, form.email, form.password);
-      else await login(form.email, form.password);
+      else await login(form.email, form.password, form.remember);
     } catch (authError) {
       setError(friendlyError(authError));
     } finally {
@@ -97,6 +97,7 @@ export default function AuthScreen() {
           <p>{mode === 'signup' ? 'Start turning operational data into confident decisions.' : 'Access your analytics workspace securely.'}</p>
         </div>
 
+        {connectionError && <div className="auth-error" role="alert">Backend connection problem: {connectionError}</div>}
         {error && <div className="auth-error" role="alert">{error}</div>}
         {message && <div className="auth-success" role="status">{message}</div>}
 

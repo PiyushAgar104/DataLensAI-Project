@@ -35,7 +35,10 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins(self) -> list[str]:
-        return [origin.strip() for origin in self.allowed_origins.split(",") if origin.strip()]
+        origins = [origin.strip() for origin in self.allowed_origins.split(",") if origin.strip()]
+        if self.frontend_public_url and self.frontend_public_url not in origins:
+            origins.append(self.frontend_public_url)
+        return origins
 
     @property
     def production_cookie_secure(self) -> bool:

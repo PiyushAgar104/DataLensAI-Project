@@ -1,6 +1,7 @@
 const API_BASE_URL = (
-  import.meta.env.VITE_API_URL
-  || (import.meta.env.DEV ? 'http://localhost:8000' : '/api')
+  import.meta.env.VITE_API_BASE_URL
+  ?? import.meta.env.VITE_API_URL
+  ?? (import.meta.env.DEV ? 'http://localhost:8000' : '')
 ).replace(/\/$/, '');
 
 async function request(path, options = {}) {
@@ -42,10 +43,11 @@ export function registerUser(fullName, email, password) {
   return request('/api/auth/register', { method: 'POST', body: formData });
 }
 
-export function loginUser(email, password) {
+export function loginUser(email, password, remember = true) {
   const formData = new FormData();
   formData.append('email', email);
   formData.append('password', password);
+  formData.append('remember', String(remember));
   return request('/api/auth/login', { method: 'POST', body: formData });
 }
 
@@ -75,6 +77,14 @@ export function uploadDataset(files, signal) {
   const selectedFiles = Array.isArray(files) ? files : [files];
   selectedFiles.forEach((file) => formData.append('files', file));
   return request('/api/datasets/upload', { method: 'POST', body: formData, signal });
+}
+
+export function getDatasetHistory() {
+  return request('/api/datasets');
+}
+
+export function getDatasetProfile(datasetId) {
+  return request(`/api/datasets/${encodeURIComponent(datasetId)}`);
 }
 
 export function askDataset(datasetId, question, history = []) {

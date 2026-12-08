@@ -299,6 +299,37 @@ def get_dataset_files(dataset_id: str, user_id: str) -> list[dict[str, Any]]:
         return [{"file_path": row.file_path, "original_name": row.original_name} for row in rows]
 
 
+def get_dataset_info(dataset_id: str, user_id: str) -> dict[str, Any] | None:
+    with SessionLocal() as session:
+        dataset = session.scalar(
+            select(Dataset).where(Dataset.id == dataset_id, Dataset.user_id == user_id)
+        )
+        if not dataset:
+            return None
+        return {
+            "dataset_id": dataset.id,
+            "name": dataset.name,
+            "created_at": dataset.created_at.isoformat(),
+            "files": [file.original_name for file in dataset.files],
+        }
+
+
+def list_user_datasets(user_id: str) -> list[dict[str, Any]]:
+    with SessionLocal() as session:
+        datasets = session.scalars(
+            select(Dataset).where(Dataset.user_id == user_id).order_by(Dataset.created_at.desc())
+        ).all()
+        return [
+            {
+                "dataset_id": dataset.id,
+                "name": dataset.name,
+                "created_at": dataset.created_at.isoformat(),
+                "files": [file.original_name for file in dataset.files],
+            }
+            for dataset in datasets
+        ]
+
+
 class CreditLimitError(ValueError):
     pass
 

@@ -1,17 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LogOut, Cpu, LayoutDashboard, UploadCloud, UserRound, X, Sparkles } from 'lucide-react';
+import { LogOut, Cpu, LayoutDashboard, UploadCloud, UserRound, X, Sparkles, Database } from 'lucide-react';
 import LandingPage from './sections/LandingPage';
 import PowerBiDashboard from './dashboard/PowerBiDashboard';
 import AuthScreen from './components/AuthScreen';
 import SubscriptionPanel from './components/SubscriptionPanel';
-import { getAccountSummary } from './services/api';
+import { getAccountSummary, getDatasetHistory, getDatasetProfile } from './services/api';
 import { AuthProvider, useAuth } from './context/AuthContext';
 
 function normalizeProfile(profile) {
   const numericColumns = profile.columns.filter((column) => column.type === 'numeric');
   const categoricalColumns = profile.columns.filter((column) => column.type === 'categorical');
   const dateColumns = profile.columns.filter((column) => column.type === 'datetime');
+  const fallbackNumericColumn = numericColumns.find((column) => !/(?:^|[^a-z0-9])(?:id|key|identifier|index|row number)(?:$|[^a-z0-9])/i.test(column.name));
+  const primaryNumericColumn = Object.prototype.hasOwnProperty.call(profile.business_metrics || {}, 'primary_numeric_column')
+    ? profile.business_metrics.primary_numeric_column
+    : fallbackNumericColumn?.name;
   const categoryColumn = categoricalColumns.find((column) => /category|product|item|department/i.test(column.name)) || categoricalColumns[0];
   const categoriesDistribution = categoryColumn
     ? (profile.categorical_summaries[categoryColumn.name] || []).map((item, index) => ({
@@ -23,8 +27,6 @@ function normalizeProfile(profile) {
       }))
     : [];
   const totals = profile.numeric_summaries;
-  const firstNumeric = numericColumns[0]?.name;
-  const total = firstNumeric ? totals[firstNumeric]?.mean : null;
   const groupedInsights = Object.entries(profile.grouped_summaries || {}).flatMap(([column, metrics]) =>
     Object.entries(metrics).flatMap(([numericColumn, values]) => values.map((value) => ({
       column,
@@ -38,21 +40,21 @@ function normalizeProfile(profile) {
     hasCategories: categoricalColumns.length > 0,
     hasGeographic: profile.columns.some((column) => /region|country|city|state|zip/i.test(column.name)),
     hasCustomers: profile.columns.some((column) => /customer|user|client/i.test(column.name)),
-    hasSales: numericColumns.length > 0,
+    hasSales: Boolean(primaryNumericColumn),
     categoriesDistribution,
     groupedSummaries: profile.grouped_summaries,
     groupedInsights,
     insights: profile.insights || [],
     businessMetrics: profile.business_metrics || {},
     primaryCategoryColumn: categoryColumn?.name,
-    primaryNumericColumn: firstNumeric,
+    primaryNumericColumn,
     kpiData: {
-      totalRevenue: firstNumeric && totals[firstNumeric]?.sum != null ? Number(totals[firstNumeric].sum).toLocaleString(undefined, { maximumFractionDigits: 2 }) : 'Unavailable',
-      totalProfit: 'Unavailable',
+      primaryTotal: primaryNumericColumn && totals[primaryNumericColumn]?.sum != null ? Number(totals[primaryNumericColumn].sum).toLocaleString(undefined, { maximumFractionDigits: 2 }) : 'Unavailable',
+      totalProfit: profile.business_metrics?.profit_total != null ? Number(profile.business_metrics.profit_total).toLocaleString(undefined, { maximumFractionDigits: 2 }) : 'Unavailable',
       totalOrders: profile.rows.toLocaleString(),
-      totalCustomers: profile.columns.find((column) => /customer|user|client/i.test(column.name))?.unique?.toLocaleString() || 'Unavailable',
+      totalCustomers: (profile.business_metrics?.unique_customers ?? profile.columns.find((column) => /customer|user|client/i.test(column.name))?.unique)?.toLocaleString() ?? 'Unavailable',
       growthRate: 'Unavailable',
-      avgOrderValue: total != null ? Number(total).toLocaleString(undefined, { maximumFractionDigits: 2 }) : 'Unavailable',
+      avgOrderValue: primaryNumericColumn && totals[primaryNumericColumn]?.mean != null ? Number(totals[primaryNumericColumn].mean).toLocaleString(undefined, { maximumFractionDigits: 2 }) : 'Unavailable',
       conversionRate: 'Unavailable',
       forecastAccuracy: 'Unavailable',
     },
@@ -60,12 +62,16 @@ function normalizeProfile(profile) {
 }
 
 function AppContent() {
-  const { user, loading, logout } = useAuth();
+  const { user, loading, logout, connectionError } = useAuth();
   const [view, setView] = useState('landing'); 
   const [dataProfile, setDataProfile] = useState(null);
   const [showProfile, setShowProfile] = useState(false);
   const [showPlans, setShowPlans] = useState(false);
   const [account, setAccount] = useState(user);
+  const [showHistory, setShowHistory] = useState(false);
+  const [datasetHistory, setDatasetHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
 
   useEffect(() => {
     if (!user) return;
@@ -73,10 +79,39 @@ function AppContent() {
     getAccountSummary().then(setAccount).catch(() => setAccount(user));
   }, [user]);
 
+  const openDatasetHistory = async () => {
+    setShowHistory(true);
+    setHistoryLoading(true);
+    setHistoryError('');
+    try {
+      setDatasetHistory(await getDatasetHistory());
+    } catch (error) {
+      setHistoryError(error.message);
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  const restoreDataset = async (datasetId) => {
+    setHistoryLoading(true);
+    setHistoryError('');
+    try {
+      const profile = await getDatasetProfile(datasetId);
+      setDataProfile(normalizeProfile(profile));
+      setShowHistory(false);
+      setShowPlans(false);
+      setView('dashboard');
+    } catch (error) {
+      setHistoryError(error.message);
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
   if (loading) {
     return <div className="auth-loading">Restoring secure session…</div>;
   }
-  if (!user) return <AuthScreen />;
+  if (!user) return <AuthScreen connectionError={connectionError} />;
 
   return (
     <div className="app-root">
@@ -126,6 +161,7 @@ function AppContent() {
               <div className="app-sidebar-brand"><span className="brand-mark">D</span><span>DataLensAI</span></div>
               <button type="button" className={view === 'dashboard' ? 'sidebar-link active' : 'sidebar-link'} onClick={() => setView('dashboard')}><LayoutDashboard size={16} /> Dashboard</button>
               <button type="button" className="sidebar-link" onClick={() => { setDataProfile(null); setView('landing'); }}><UploadCloud size={16} /> Upload data</button>
+              <button type="button" className="sidebar-link" onClick={openDatasetHistory}><Database size={16} /> Dataset history</button>
               <button type="button" className="sidebar-link" onClick={() => setShowProfile(true)}><UserRound size={16} /> Profile & preferences</button>
               <button type="button" className="sidebar-link" onClick={() => setShowPlans(true)}><Sparkles size={16} /> Plans & access <span className="sidebar-badge">{account?.analysis_credits_remaining ?? '—'}</span></button>
               <div className="sidebar-spacer" />
@@ -186,6 +222,37 @@ function AppContent() {
                   <div><span className="profile-label">Analyses remaining</span><strong>{account?.analysis_credits_remaining ?? 'Unavailable'}</strong></div>
                 </div>
                 <p className="profile-note">Appearance is intentionally light-only for a calm, readable analytics workspace. Sensitive credentials and session tokens are never displayed.</p>
+              </div>
+            )}
+
+            {showHistory && (
+              <div className="profile-panel">
+                <div className="profile-panel-header">
+                  <div><p className="eyebrow">Saved analyses</p><h2>Dataset history</h2></div>
+                  <button type="button" className="icon-button" onClick={() => setShowHistory(false)} aria-label="Close dataset history"><X size={18} /></button>
+                </div>
+                {historyLoading && <p className="profile-note">Loading saved datasets…</p>}
+                {historyError && <p className="auth-error" role="alert">{historyError}</p>}
+                {!historyLoading && !historyError && datasetHistory.length === 0 && <p className="profile-note">No saved datasets are available for this account.</p>}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '55vh', overflowY: 'auto' }}>
+                  {datasetHistory.map((dataset) => (
+                    <button
+                      type="button"
+                      key={dataset.dataset_id}
+                      className="sidebar-link"
+                      onClick={() => restoreDataset(dataset.dataset_id)}
+                      disabled={historyLoading}
+                      style={{ width: '100%', justifyContent: 'space-between', textAlign: 'left', height: 'auto', padding: '12px' }}
+                    >
+                      <span style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        <strong>{dataset.name}</strong>
+                        <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+                          {new Date(dataset.created_at).toLocaleString()} · {dataset.files.length} file(s)
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 

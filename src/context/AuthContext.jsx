@@ -13,12 +13,19 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [connectionError, setConnectionError] = useState('');
 
   const refresh = async () => {
     try {
       setUser(await getCurrentUser());
+      setConnectionError('');
     } catch (error) {
       setUser(null);
+      setConnectionError(
+        ['Authentication required.', 'Session is invalid or expired.'].includes(error.message)
+          ? ''
+          : error.message
+      );
     } finally {
       setLoading(false);
     }
@@ -31,9 +38,10 @@ export function AuthProvider({ children }) {
   const value = useMemo(() => ({
     user,
     loading,
+    connectionError,
     configured: true,
-    async login(email, password) {
-      await loginUser(email, password);
+    async login(email, password, remember) {
+      await loginUser(email, password, remember);
       await refresh();
     },
     async signup(name, email, password) {
@@ -46,7 +54,7 @@ export function AuthProvider({ children }) {
       await logoutUser();
       setUser(null);
     },
-  }), [loading, user]);
+  }), [connectionError, loading, user]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

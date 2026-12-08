@@ -125,7 +125,7 @@ def register(
 
 
 @app.post("/api/auth/login")
-def login(request: Request, email: str = Form(...), password: str = Form(...)) -> Response:
+def login(request: Request, email: str = Form(...), password: str = Form(...), remember: bool = Form(True)) -> Response:
     _rate_limit(request)
     try:
         user = auth_database.authenticate_user(email.strip(), password)
@@ -135,7 +135,7 @@ def login(request: Request, email: str = Form(...), password: str = Form(...)) -
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     response = Response(content='{"authenticated":true}', media_type="application/json")
-    set_session_cookie(response, session)
+    set_session_cookie(response, session, remember)
     return response
 
 
@@ -361,10 +361,10 @@ async def upload_dataset(
         raise HTTPException(status_code=422, detail="Select at least one file to upload.")
     if len(selected_files) > 5:
         raise HTTPException(status_code=413, detail="Upload limit exceeded. You can upload a maximum of 5 files at a time.")
+    persisted_files = []
     try:
         frames = []
         names = []
-        persisted_files = []
         dataset_id = str(uuid.uuid4())
         total_bytes = 0
         for selected_file in selected_files:
@@ -381,9 +381,9 @@ async def upload_dataset(
             names.append(original_name)
             storage_dir = Path(settings.dataset_storage_dir) / user_id / dataset_id
             storage_dir.mkdir(parents=True, exist_ok=True)
-            stored_path = storage_dir / original_name
-            stored_path.write_bytes(data)
+            stored_path = storage_dir / f"{len(persisted_files)}-{original_name}"
             persisted_files.append((str(stored_path), original_name))
+            stored_path.write_bytes(data)
         frame = pd.concat(frames, ignore_index=True, sort=False)
         profile = profile_frame(dataset_id, ", ".join(names), frame)
         try:
@@ -407,8 +407,37 @@ async def upload_dataset(
         profile.analysis_credits_remaining = account["analysis_credits_remaining"]
         profile.plan_name = account["plan_name"]
         return profile
+    except HTTPException:
+        for path, _ in persisted_files:
+            Path(path).unlink(missing_ok=True)
+        raise
     except ValueError as exc:
+        for path, _ in persisted_files:
+            Path(path).unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception:
+        for path, _ in persisted_files:
+            Path(path).unlink(missing_ok=True)
+        raise
+
+
+@app.get("/api/datasets")
+def dataset_history(current_user: dict[str, Any] = Depends(get_current_user)) -> list[dict[str, Any]]:
+    user_id = current_user.get("id") or current_user.get("uid")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Authenticated user identity is missing.")
+    return auth_database.list_user_datasets(user_id)
+
+
+@app.get("/api/datasets/{dataset_id}", response_model=DatasetProfile)
+def dataset_profile(dataset_id: str, current_user: dict[str, Any] = Depends(get_current_user)) -> DatasetProfile:
+    user_id = current_user.get("id") or current_user.get("uid")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Authenticated user identity is missing.")
+    info = auth_database.get_dataset_info(dataset_id, user_id)
+    if not info:
+        raise HTTPException(status_code=404, detail="Dataset not found or expired.")
+    return profile_frame(dataset_id, info["name"], _get_dataset(dataset_id, user_id))
 
 
 @app.post("/api/datasets/{dataset_id}/chat", response_model=ChatResponse)

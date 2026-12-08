@@ -8,6 +8,10 @@ import re
 
 from app.schemas import ColumnProfile, DatasetProfile
 
+_IDENTIFIER_COLUMN = re.compile(r"(?:^|[^a-z0-9])(?:id|key|identifier|index|row number)(?:$|[^a-z0-9])", re.I)
+_REVENUE_COLUMN = re.compile(r"revenue|sales|turnover|gross.?income", re.I)
+_PROFIT_COLUMN = re.compile(r"profit|net.?income|earnings?", re.I)
+
 
 def _json_value(value: Any) -> Any:
     if value is None or pd.isna(value):
@@ -42,6 +46,15 @@ def _clean_frame(frame: pd.DataFrame) -> pd.DataFrame:
         if cleaned[column].dtype == "object":
             cleaned[column] = cleaned[column].map(lambda value: value.strip() if isinstance(value, str) else value)
     return cleaned
+
+
+def _primary_numeric_column(columns: list[Any]) -> Any | None:
+    measures = [column for column in columns if not _IDENTIFIER_COLUMN.search(str(column))]
+    for pattern in (_REVENUE_COLUMN, re.compile(r"amount|total", re.I)):
+        match = next((column for column in measures if pattern.search(str(column))), None)
+        if match is not None:
+            return match
+    return measures[0] if measures else None
 
 
 def profile_frame(dataset_id: str, name: str, frame: pd.DataFrame) -> DatasetProfile:
@@ -112,17 +125,19 @@ def profile_frame(dataset_id: str, name: str, frame: pd.DataFrame) -> DatasetPro
             ]
 
     time_series: list[dict[str, Any]] = []
-    if datetime_columns and numeric_columns:
-        date_column, value_column = datetime_columns[0], numeric_columns[0]
+    primary_numeric = _primary_numeric_column(numeric_columns)
+    if datetime_columns and primary_numeric:
+        date_column, value_column = datetime_columns[0], primary_numeric
         dates = pd.to_datetime(frame[date_column], errors="coerce")
         values = pd.to_numeric(frame[value_column], errors="coerce")
         grouped = pd.DataFrame({"date": dates, "value": values}).dropna().groupby("date", as_index=False)["value"].sum()
         time_series = [{"date": date.isoformat(), "value": _json_value(value)} for date, value in grouped.tail(100).itertuples(index=False)]
 
+    metric_numeric_columns = [column for column in numeric_columns if not _IDENTIFIER_COLUMN.search(str(column))]
     correlation = {
         str(row): {str(column): round(float(value), 6) for column, value in values.items() if pd.notna(value)}
-        for row, values in frame[numeric_columns].corr().iterrows()
-    } if len(numeric_columns) >= 2 else {}
+        for row, values in frame[metric_numeric_columns].corr().iterrows()
+    } if len(metric_numeric_columns) >= 2 else {}
 
     preview = [
         {str(column): _json_value(value) for column, value in row.items()}
@@ -137,16 +152,21 @@ def profile_frame(dataset_id: str, name: str, frame: pd.DataFrame) -> DatasetPro
         warnings.append("No numeric columns are available for numeric analytics.")
 
     insights: list[dict[str, Any]] = []
-    business_metrics: dict[str, Any] = {}
-    primary_numeric = numeric_columns[0] if numeric_columns else None
-    profit_column = next((column for column in numeric_columns if "profit|margin|income" in str(column).lower()), None)
+    business_metrics: dict[str, Any] = {
+        "primary_numeric_column": str(primary_numeric) if primary_numeric is not None else None,
+    }
+    profit_column = next((
+        column for column in metric_numeric_columns
+        if _PROFIT_COLUMN.search(str(column)) and not re.search(r"margin|rate|percent|pct", str(column), re.I)
+    ), None)
+    revenue_column = next((column for column in metric_numeric_columns if _REVENUE_COLUMN.search(str(column))), None)
     customer_column = next((column for column in frame.columns if re.search(r"customer|client|user|account", str(column), re.I)), None)
     region_column = next((column for column in frame.columns if re.search(r"region|country|state|city|territory", str(column), re.I)), None)
     category_column = next((column for column in frame.columns if re.search(r"category|product|item|department", str(column), re.I)), None)
     if primary_numeric:
         total = float(pd.to_numeric(frame[primary_numeric], errors="coerce").sum())
         average = float(pd.to_numeric(frame[primary_numeric], errors="coerce").mean())
-        business_metrics.update({"primary_numeric_column": str(primary_numeric), "total": _json_value(total), "average": _json_value(average)})
+        business_metrics.update({"total": _json_value(total), "average": _json_value(average)})
         if category_column:
             grouped = grouped_summaries.get(str(category_column), {}).get(str(primary_numeric), [])
             if grouped:
@@ -175,16 +195,24 @@ def profile_frame(dataset_id: str, name: str, frame: pd.DataFrame) -> DatasetPro
                         "importance": "Medium",
                         "action": "Review the flagged records for data-entry errors, exceptional transactions, or genuine one-off events.",
                     })
-    if profit_column and primary_numeric:
+    if profit_column:
         profit_total = float(pd.to_numeric(frame[profit_column], errors="coerce").sum())
-        revenue_total = float(pd.to_numeric(frame[primary_numeric], errors="coerce").sum())
-        margin = round(profit_total / revenue_total * 100, 2) if revenue_total else None
-        business_metrics.update({"profit_column": str(profit_column), "profit_total": _json_value(profit_total), "profit_margin_pct": margin})
+        business_metrics.update({"profit_column": str(profit_column), "profit_total": _json_value(profit_total)})
+        if revenue_column and revenue_column != profit_column:
+            revenue_total = float(pd.to_numeric(frame[revenue_column], errors="coerce").sum())
+            margin = round(profit_total / revenue_total * 100, 2) if revenue_total else None
+            business_metrics.update({
+                "revenue_column": str(revenue_column),
+                "revenue_total": _json_value(revenue_total),
+                "profit_margin_pct": margin,
+            })
+        else:
+            margin = None
         if margin is not None:
             insights.append({
                 "category": "Profitability",
                 "title": f"Profit margin is {margin}%",
-                "explanation": f"{profit_column} contributes {profit_total:,.2f} against {primary_numeric} of {revenue_total:,.2f}.",
+                "explanation": f"{profit_column} totals {profit_total:,.2f} against {revenue_column} of {revenue_total:,.2f}.",
                 "metric": {"column": str(profit_column), "value": profit_total, "margin_pct": margin},
                 "importance": "High" if margin < 10 else "Informational",
                 "action": "Compare margin by product or category before changing prices or discounts.",

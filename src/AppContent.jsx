@@ -119,8 +119,8 @@ function normalizeProfile(profile) {
 }
 
 function AppContent({ user, onLogout }) {
-  // Opens the analytics workspace immediately after login.
-  const [view, setView] = useState('dashboard');
+  // Keep the existing Landing Page as the first screen after login.
+  const [view, setView] = useState('landing');
 
   const [dataProfile, setDataProfile] = useState(null);
   const [showHistory, setShowHistory] = useState(false);
@@ -179,6 +179,7 @@ function AppContent({ user, onLogout }) {
             transition={{ duration: 0.3 }}
           >
             <LandingPage
+              user={user}
               analysisCount={analysisCount}
               usageReady={usageReady}
               usageError={usageError}
@@ -223,7 +224,11 @@ function AppContent({ user, onLogout }) {
 
               <button
                 type="button"
-                className="sidebar-link active"
+                className={
+                  view === 'dashboard'
+                    ? 'sidebar-link active'
+                    : 'sidebar-link'
+                }
                 onClick={() => setView('dashboard')}
               >
                 <LayoutDashboard size={16} />

@@ -119,7 +119,9 @@ function normalizeProfile(profile) {
 }
 
 function AppContent({ user, onLogout }) {
-  const [view, setView] = useState('landing');
+  // Opens the analytics workspace immediately after login.
+  const [view, setView] = useState('dashboard');
+
   const [dataProfile, setDataProfile] = useState(null);
   const [showHistory, setShowHistory] = useState(false);
   const [datasetHistory, setDatasetHistory] = useState([]);
@@ -221,11 +223,7 @@ function AppContent({ user, onLogout }) {
 
               <button
                 type="button"
-                className={
-                  view === 'dashboard'
-                    ? 'sidebar-link active'
-                    : 'sidebar-link'
-                }
+                className="sidebar-link active"
                 onClick={() => setView('dashboard')}
               >
                 <LayoutDashboard size={16} />

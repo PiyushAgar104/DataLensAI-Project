@@ -1,3 +1,4 @@
+
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Sparkles, ArrowRight, Play, Check, Database } from 'lucide-react';
@@ -44,6 +45,7 @@ const CAPABILITY_HIGHLIGHTS = [
 ];
 
 export default function LandingPage({
+  user,
   onEnterDemo,
   onStartIngest,
   onUploadComplete,
@@ -53,23 +55,30 @@ export default function LandingPage({
   usageError = '',
   onUsageChange,
 }) {
+  const userName =
+    user?.user_metadata?.full_name ||
+    user?.user_metadata?.name ||
+    user?.user_metadata?.display_name ||
+    user?.email?.split('@')[0] ||
+    'User';
+
   return (
     <div style={{ width: '100%' }}>
-      
+
       {/* Header */}
-      <header 
-        className="glass-card" 
-        style={{ 
-          position: 'fixed', 
-          top: '20px', 
-          left: '50%', 
-          transform: 'translateX(-50%)', 
-          width: '90%', 
-          maxWidth: '1200px', 
-          padding: '14px 28px', 
-          zIndex: 100, 
-          display: 'flex', 
-          justifyContent: 'space-between', 
+      <header
+        className="glass-card"
+        style={{
+          position: 'fixed',
+          top: '20px',
+          left: '50%',
+          transform: 'translateX(-50%)',
+          width: '90%',
+          maxWidth: '1200px',
+          padding: '14px 28px',
+          zIndex: 100,
+          display: 'flex',
+          justifyContent: 'space-between',
           alignItems: 'center',
           borderRadius: '16px',
           background: 'var(--bg-card)',
@@ -97,21 +106,21 @@ export default function LandingPage({
       </header>
 
       {/* Hero */}
-      <section 
-        style={{ 
-          minHeight: '100vh', 
-          paddingTop: '150px', 
+      <section
+        style={{
+          minHeight: '100vh',
+          paddingTop: '150px',
           paddingBottom: '60px',
-          display: 'flex', 
-          flexDirection: 'column', 
-          alignItems: 'center', 
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
           textAlign: 'center',
           position: 'relative',
           overflow: 'hidden'
         }}
       >
         <div className="landing-container" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', alignItems: 'center', gap: '40px', textAlign: 'left', minHeight: '80vh' }}>
-          
+
           {/* Left info */}
           <motion.div
             initial={{ opacity: 0, x: -20 }}
@@ -119,6 +128,36 @@ export default function LandingPage({
             transition={{ duration: 0.6 }}
             style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
           >
+            {user && (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '5px',
+                  marginBottom: '4px',
+                }}
+              >
+                <span
+                  style={{
+                    color: 'var(--primary)',
+                    fontSize: '1.05rem',
+                    fontWeight: '700',
+                  }}
+                >
+                  Welcome, {userName}!
+                </span>
+
+                <span
+                  style={{
+                    color: 'var(--text-secondary)',
+                    fontSize: '0.78rem',
+                  }}
+                >
+                  {user.email}
+                </span>
+              </div>
+            )}
+
             <div style={{ display: 'inline-flex', alignSelf: 'flex-start', padding: '6px 12px', borderRadius: '20px', background: 'rgba(101, 88, 232, 0.08)', border: '1px solid rgba(101, 88, 232, 0.18)', color: 'var(--primary)', fontSize: '0.75rem', fontWeight: 'bold', letterSpacing: '0.08em', fontFamily: 'var(--font-mono)' }}>
               <Sparkles size={12} style={{ marginRight: '6px' }} />
               <span>BUSINESS DATA INTELLIGENCE</span>
@@ -339,9 +378,9 @@ export default function LandingPage({
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px' }}>
             {CAPABILITY_HIGHLIGHTS.map((highlight, idx) => (
-              <div 
-                key={idx} 
-                className="glass-card" 
+              <div
+                key={idx}
+                className="glass-card"
                 style={{ padding: '24px', borderRadius: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}
               >
                 <div style={{ fontSize: '0.68rem', color: 'var(--primary)', fontWeight: 'bold', letterSpacing: '0.08em' }}>

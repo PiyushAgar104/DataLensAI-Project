@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Cpu,
@@ -8,12 +8,16 @@ import {
   UploadCloud,
   X,
   LogOut,
-  User
+  User,
+  CreditCard,
+  CheckCircle2,
+  AlertCircle
 } from 'lucide-react';
 
 import LandingPage from './sections/LandingPage';
 import PowerBiDashboard from './dashboard/PowerBiDashboard';
-import { ANALYSIS_LIMIT, readAnalysisCount } from './services/analysisUsage';
+import { ANALYSIS_LIMIT } from './services/analysisUsage';
+import { supabase } from './lib/supabase';
 
 function normalizeProfile(profile) {
   const numericColumns = profile.columns.filter(
@@ -119,30 +123,92 @@ function normalizeProfile(profile) {
 }
 
 function AppContent({ user, onLogout }) {
-  // Keep the existing Landing Page as the first screen after login.
   const [view, setView] = useState('landing');
-
   const [dataProfile, setDataProfile] = useState(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [showPricing, setShowPricing] = useState(false);
   const [datasetHistory, setDatasetHistory] = useState([]);
+
   const [analysisCount, setAnalysisCount] = useState(0);
+  const [plan, setPlan] = useState('free');
+  const [subscriptionStatus, setSubscriptionStatus] = useState('inactive');
   const [usageReady, setUsageReady] = useState(false);
   const [usageError, setUsageError] = useState('');
+  const [usageLoadError, setUsageLoadError] = useState('');
 
-  useEffect(() => {
+  const isPaid =
+    plan !== 'free' &&
+    ['active', 'trialing'].includes(subscriptionStatus);
+
+  const displayedCount = isPaid
+    ? analysisCount
+    : Math.min(analysisCount, ANALYSIS_LIMIT);
+
+  const isLimitReached = !isPaid && displayedCount >= ANALYSIS_LIMIT;
+
+  const loadAccountUsage = useCallback(async () => {
+    if (!user?.id) return;
+
+    setUsageReady(false);
+    setUsageLoadError('');
+
     try {
-      setAnalysisCount(readAnalysisCount());
-    } catch {
-      setUsageError(
-        'Browser storage is unavailable. Enable local storage to use the analysis limit.'
+      const { data: subscription, error: subscriptionError } =
+        await supabase
+          .from('datalensai_subscriptions')
+          .select('plan, status')
+          .eq('user_id', user.id)
+          .maybeSingle();
+
+      if (subscriptionError) throw subscriptionError;
+
+      const { count, error: usageErrorResult } = await supabase
+        .from('datalensai_analysis_usage')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', user.id);
+
+      if (usageErrorResult) throw usageErrorResult;
+
+      const currentPlan = subscription?.plan || 'free';
+      const currentStatus = subscription?.status || 'inactive';
+
+      setPlan(currentPlan);
+      setSubscriptionStatus(currentStatus);
+      setAnalysisCount(count || 0);
+
+      if (
+        currentPlan === 'free' &&
+        (count || 0) >= ANALYSIS_LIMIT
+      ) {
+        setUsageError(
+          'You have used all 5 free analyses. Upgrade your plan to continue.'
+        );
+      } else {
+        setUsageError('');
+      }
+    } catch (error) {
+      console.error('Account usage loading failed:', error);
+      setUsageLoadError(
+        'Unable to load your account usage. Please refresh the page.'
       );
     } finally {
       setUsageReady(true);
     }
-  }, []);
+  }, [user?.id]);
+
+  useEffect(() => {
+    loadAccountUsage();
+  }, [loadAccountUsage]);
 
   const handleAnalysisSuccess = (profile, count) => {
-    setAnalysisCount(count);
+    const nextCount = Number(count);
+
+    if (Number.isFinite(nextCount)) {
+      setAnalysisCount(nextCount);
+    } else {
+      setAnalysisCount((previous) => previous + 1);
+    }
+
     setUsageError('');
 
     setDatasetHistory((history) => [
@@ -180,9 +246,15 @@ function AppContent({ user, onLogout }) {
           >
             <LandingPage
               user={user}
-              analysisCount={analysisCount}
+              analysisCount={displayedCount}
               usageReady={usageReady}
-              usageError={usageError}
+              usageError={
+                usageLoadError ||
+                usageError ||
+                (isLimitReached
+                  ? 'You have used all 5 free analyses. Upgrade your plan to continue.'
+                  : '')
+              }
               onUsageChange={handleAnalysisSuccess}
               onEnterDemo={() => {
                 document
@@ -256,6 +328,15 @@ function AppContent({ user, onLogout }) {
                 Dataset history
               </button>
 
+              <button
+                type="button"
+                className="sidebar-link"
+                onClick={() => setShowPricing(true)}
+              >
+                <CreditCard size={16} />
+                Plans & Billing
+              </button>
+
               <div className="sidebar-spacer" />
 
               <div
@@ -310,6 +391,8 @@ function AppContent({ user, onLogout }) {
                 background: 'var(--bg-card)',
                 border: '1px solid var(--border-glow)',
                 boxShadow: '0 8px 32px 0 rgba(15, 23, 42, 0.08)',
+                gap: '12px',
+                flexWrap: 'wrap',
               }}
             >
               <div
@@ -347,17 +430,100 @@ function AppContent({ user, onLogout }) {
                       color: 'var(--text-secondary)',
                     }}
                   >
-                    {analysisCount} of {ANALYSIS_LIMIT} successful analyses
-                    used
+                    {usageReady
+                      ? isPaid
+                        ? `${plan.toUpperCase()} plan · Unlimited analyses`
+                        : `${displayedCount} of ${ANALYSIS_LIMIT} successful analyses used`
+                      : 'Loading account usage...'}
                   </span>
                 </div>
               </div>
 
-              <span className="light-mode-badge">
-                Light workspace ·{' '}
-                {Math.max(0, ANALYSIS_LIMIT - analysisCount)} remaining
-              </span>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <span className="light-mode-badge">
+                  {isPaid
+                    ? 'Paid plan active'
+                    : `${Math.max(0, ANALYSIS_LIMIT - displayedCount)} remaining`}
+                </span>
+
+                {!isPaid && (
+                  <button
+                    type="button"
+                    className="sidebar-link"
+                    onClick={() => setShowPricing(true)}
+                  >
+                    <CreditCard size={15} />
+                    Upgrade plan
+                  </button>
+                )}
+              </div>
             </header>
+
+            {usageLoadError && (
+              <div
+                role="alert"
+                style={{
+                  padding: '12px 16px',
+                  margin: '12px 0',
+                  border: '1px solid #dc8b37',
+                  borderRadius: '10px',
+                  color: 'var(--text-primary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                }}
+              >
+                <AlertCircle size={18} />
+                {usageLoadError}
+                <button
+                  type="button"
+                  onClick={loadAccountUsage}
+                  style={{ marginLeft: 'auto' }}
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {isLimitReached && (
+              <div
+                role="alert"
+                style={{
+                  padding: '16px',
+                  margin: '12px 0',
+                  border: '1px solid #d69b45',
+                  borderRadius: '12px',
+                  background: 'var(--bg-card)',
+                  color: 'var(--text-primary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '12px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <AlertCircle size={21} />
+                <div style={{ flex: 1 }}>
+                  <strong>Free plan limit reached</strong>
+                  <p style={{ margin: '4px 0 0', fontSize: '0.85rem' }}>
+                    You have used all 5 free analyses. Upgrade to continue.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="sidebar-link"
+                  onClick={() => setShowPricing(true)}
+                >
+                  View plans
+                </button>
+              </div>
+            )}
 
             <div style={{ flex: 1, minHeight: '60vh' }}>
               {dataProfile ? (
@@ -453,6 +619,129 @@ function AppContent({ user, onLogout }) {
                       </span>
                     </button>
                   ))}
+                </div>
+              </div>
+            )}
+
+            {showPricing && (
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="pricing-title"
+                style={{
+                  position: 'fixed',
+                  inset: 0,
+                  zIndex: 1000,
+                  background: 'rgba(0,0,0,0.65)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '20px',
+                }}
+              >
+                <div
+                  style={{
+                    width: '100%',
+                    maxWidth: '720px',
+                    padding: '24px',
+                    borderRadius: '18px',
+                    background: 'var(--bg-card)',
+                    border: '1px solid var(--border-glow)',
+                    color: 'var(--text-primary)',
+                    maxHeight: '90vh',
+                    overflowY: 'auto',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '12px',
+                    }}
+                  >
+                    <div>
+                      <p className="eyebrow">DataLensAI subscriptions</p>
+                      <h2 id="pricing-title">Choose your plan</h2>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="icon-button"
+                      onClick={() => setShowPricing(false)}
+                      aria-label="Close plans"
+                    >
+                      <X size={20} />
+                    </button>
+                  </div>
+
+                  <p style={{ color: 'var(--text-secondary)' }}>
+                    Your account: {user?.email}
+                  </p>
+
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+                      gap: '14px',
+                      marginTop: '20px',
+                    }}
+                  >
+                    <div
+                      style={{
+                        padding: '18px',
+                        borderRadius: '12px',
+                        border: '1px solid var(--border-glow)',
+                      }}
+                    >
+                      <h3>Free</h3>
+                      <h2>₹0</h2>
+                      <p>5 successful analyses</p>
+                      {plan === 'free' && (
+                        <span>
+                          <CheckCircle2 size={15} /> Current plan
+                        </span>
+                      )}
+                    </div>
+
+                    <div
+                      style={{
+                        padding: '18px',
+                        borderRadius: '12px',
+                        border: '1px solid var(--border-glow)',
+                      }}
+                    >
+                      <h3>Pro</h3>
+                      <h2>₹399/month</h2>
+                      <p>Unlimited analyses</p>
+                      <p>For individual users</p>
+                    </div>
+
+                    <div
+                      style={{
+                        padding: '18px',
+                        borderRadius: '12px',
+                        border: '1px solid var(--border-glow)',
+                      }}
+                    >
+                      <h3>Business</h3>
+                      <h2>₹999/month</h2>
+                      <p>Unlimited analyses</p>
+                      <p>For business users</p>
+                    </div>
+                  </div>
+
+                  <p
+                    style={{
+                      marginTop: '20px',
+                      fontSize: '0.85rem',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    Razorpay checkout is not connected yet. No payment will be
+                    charged from this screen. We will connect verified monthly
+                    subscriptions in the next step.
+                  </p>
                 </div>
               </div>
             )}

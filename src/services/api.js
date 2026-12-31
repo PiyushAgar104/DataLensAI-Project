@@ -2,15 +2,15 @@
 import { supabase } from '../lib/supabase';
 
 const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL
-  ?? (import.meta.env.DEV ? 'http://localhost:8000' : '')
+  import.meta.env.VITE_API_BASE_URL ??
+  (import.meta.env.DEV ? 'http://localhost:8000' : '')
 ).replace(/\/$/, '');
 
 async function getAccessToken() {
   const { data, error } = await supabase.auth.getSession();
 
   if (error) {
-    throw new Error(error.message || 'Unable to verify your login session.');
+    throw new Error(error.message || 'Unable to verify login session.');
   }
 
   const token = data?.session?.access_token;
@@ -98,9 +98,7 @@ export function uploadDataset(files, signal, onProgress = () => {}) {
     xhr.addEventListener('error', () => {
       cleanup();
       reject(
-        new Error(
-          'Could not reach the analysis API. Check the API URL and network connection.'
-        )
+        new Error('Could not reach the analysis API. Check the API URL.')
       );
     });
 

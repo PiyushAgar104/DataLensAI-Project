@@ -36,7 +36,7 @@ export default function Auth() {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: window.location.origin,
+          redirectTo: 'https://data-lens-ai-project-qpj9.vercel.app/',
           queryParams: { prompt: 'select_account' },
         },
       });

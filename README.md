@@ -64,7 +64,7 @@ Uploaded file contents stay in temporary API memory for follow-up analysis. Serv
 
 ## Deployment and checks
 
-The Vercel configuration routes `/api/*` to `api/index.py`. For a same-origin Vercel deployment, leave `VITE_API_BASE_URL` empty; for a separately hosted API, set it to that API's HTTPS origin and configure `ALLOWED_ORIGINS`.
+The Vercel configuration routes `/api/*` to `api/index.py` and installs Python dependencies from the project-root `requirements.txt`; `backend/requirements.txt` is used for local backend setup and tests. For a same-origin Vercel deployment, leave `VITE_API_BASE_URL` empty; for a separately hosted API, set it to that API's HTTPS origin and configure `ALLOWED_ORIGINS`.
 
 Run the backend and frontend checks from the repository root:
 

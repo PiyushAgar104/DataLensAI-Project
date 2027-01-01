@@ -1,21 +1,28 @@
 
 from __future__ import annotations
 
+import csv
+import copy
+import io
 import json
-import os
+import logging
+import re
 import time
 import uuid
 import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import pandas as pd
 from fastapi import (
     Depends,
     FastAPI,
     File,
+    Form,
     HTTPException,
+    Response,
     UploadFile,
 )
 from fastapi.middleware.cors import CORSMiddleware
@@ -27,10 +34,19 @@ from app.schemas import (
     ChatRequest,
     ChatResponse,
     DatasetFilterRequest,
+    DatasetExportRequest,
     DatasetProfile,
     ForecastRequest,
+    SavedReportRequest,
+    UpiPaymentDecision,
 )
 from app.services.analyst import answer_question
+from app.services.documents import (
+    InvoiceConfigurationError,
+    generate_invoice_pdf,
+    generate_report_pdf,
+    safe_filename,
+)
 from app.services.ingestion import OptionalDependencyError, read_dataset
 from app.services.profiling import profile_frame
 
@@ -42,6 +58,7 @@ app.add_middleware(
     allow_origins=settings.cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
 
 # Temporary dataset storage.
@@ -49,6 +66,7 @@ app.add_middleware(
 datasets: dict[str, dict[str, Any]] = {}
 
 security = HTTPBearer(auto_error=False)
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------
@@ -56,8 +74,8 @@ security = HTTPBearer(auto_error=False)
 # ---------------------------------------------------------
 
 def _get_supabase_config() -> tuple[str, str]:
-    supabase_url = os.getenv("SUPABASE_URL", "https://dxchszmsokqrsqydxwkk.supabase.co").strip().rstrip("/")
-    supabase_key = os.getenv("SUPABASE_ANON_KEY", "sb_publishable_fQWRy_euZUjJXzp90C7q9Q_cdN8LJra").strip()
+    supabase_url = settings.supabase_url.strip().rstrip("/")
+    supabase_key = settings.supabase_anon_key.strip()
 
     if not supabase_url or not supabase_key:
         raise HTTPException(
@@ -66,6 +84,201 @@ def _get_supabase_config() -> tuple[str, str]:
         )
 
     return supabase_url, supabase_key
+
+
+def _supabase_admin_request(
+    endpoint: str,
+    method: str = "GET",
+    payload: dict[str, Any] | None = None,
+) -> Any:
+    supabase_url = settings.supabase_url.strip().rstrip("/")
+    service_key = settings.supabase_service_role_key.strip()
+
+    if not supabase_url or not service_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Subscription billing requires SUPABASE_URL and "
+            "SUPABASE_SERVICE_ROLE_KEY on the backend.",
+        )
+
+    body = json.dumps(payload).encode("utf-8") if payload is not None else None
+    request = urllib.request.Request(
+        f"{supabase_url}{endpoint}",
+        data=body,
+        method=method,
+        headers={
+            "apikey": service_key,
+            "Authorization": f"Bearer {service_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+    )
+
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            response_body = response.read().decode("utf-8")
+            return json.loads(response_body) if response_body else {}
+    except urllib.error.HTTPError as exc:
+        error_body = exc.read().decode("utf-8", errors="replace")
+        try:
+            error_data = json.loads(error_body)
+            message = error_data.get("message") or error_data.get("error") or "Supabase billing request failed."
+        except (ValueError, AttributeError):
+            message = "Supabase billing request failed."
+        raise HTTPException(status_code=502, detail=message) from exc
+    except urllib.error.URLError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to connect to Supabase billing storage.",
+        ) from exc
+
+
+def _supabase_admin_rpc(name: str, payload: dict[str, Any]) -> Any:
+    return _supabase_admin_request(
+        f"/rest/v1/rpc/{name}",
+        method="POST",
+        payload=payload,
+    )
+
+
+def _normalize_rpc_result(result: Any) -> dict[str, Any]:
+    if isinstance(result, list):
+        result = result[0] if result else {}
+    if not isinstance(result, dict):
+        raise HTTPException(
+            status_code=502,
+            detail="Invalid account response received from Supabase.",
+        )
+    return result
+
+
+def _require_admin(user: dict[str, Any]) -> None:
+    allowed_ids = {
+        value.strip().lower()
+        for value in settings.admin_user_ids.split(",")
+        if value.strip()
+    }
+    if not user.get("id") or user["id"].lower() not in allowed_ids:
+        raise HTTPException(status_code=403, detail="Administrator access is required.")
+
+
+def _supabase_storage_request(
+    object_path: str,
+    method: str,
+    data: bytes | None = None,
+    content_type: str | None = None,
+) -> bytes:
+    supabase_url = settings.supabase_url.strip().rstrip("/")
+    service_key = settings.supabase_service_role_key.strip()
+    if not supabase_url or not service_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Payment evidence storage requires backend Supabase service-role configuration.",
+        )
+
+    encoded_path = quote(object_path, safe="/")
+    request = urllib.request.Request(
+        f"{supabase_url}/storage/v1/object/upi-payment-evidence/{encoded_path}",
+        data=data,
+        method=method,
+        headers={
+            "apikey": service_key,
+            "Authorization": f"Bearer {service_key}",
+            "Content-Type": content_type or "application/octet-stream",
+            "Accept": "application/json",
+            "x-upsert": "false",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.read()
+    except urllib.error.HTTPError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Supabase could not store or retrieve payment evidence.",
+        ) from exc
+    except urllib.error.URLError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to connect to private payment evidence storage.",
+        ) from exc
+
+
+def _validate_upi_screenshot(
+    filename: str,
+    content_type: str | None,
+    data: bytes,
+) -> tuple[str, str]:
+    extension = Path(filename).suffix.lower()
+    content_type = (content_type or "").split(";", 1)[0].strip().lower()
+    signatures = {
+        ".png": ("image/png", data.startswith(b"\x89PNG\r\n\x1a\n")),
+        ".jpg": ("image/jpeg", data.startswith(b"\xff\xd8\xff")),
+        ".jpeg": ("image/jpeg", data.startswith(b"\xff\xd8\xff")),
+        ".webp": (
+            "image/webp",
+            len(data) >= 12 and data.startswith(b"RIFF") and data[8:12] == b"WEBP",
+        ),
+    }
+    expected = signatures.get(extension)
+    if expected is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Payment evidence must be a PNG, JPEG, or WebP image.",
+        )
+    expected_mime, signature_matches = expected
+    if content_type != expected_mime or not signature_matches:
+        raise HTTPException(
+            status_code=422,
+            detail="Payment screenshot extension, MIME type, and file signature must match.",
+        )
+    if not data:
+        raise HTTPException(status_code=422, detail="Payment screenshot is empty.")
+    return extension, expected_mime
+
+
+def _remove_payment_evidence(object_path: str | None) -> None:
+    if object_path:
+        _supabase_storage_request(object_path, "DELETE")
+
+
+def _require_feature(user: dict[str, Any], feature: str) -> None:
+    usage = _normalize_rpc_result(_supabase_request(
+        "/rest/v1/rpc/datalensai_get_usage",
+        user["access_token"],
+        method="POST",
+        payload={},
+    ))
+    plan = usage.get("plan", "free")
+    allowed_plans = {
+        "ai_insights": {"pro", "business"},
+        "forecasting": {"pro", "business"},
+        "business_analytics": {"business"},
+        "dataset_history": {"pro", "business"},
+        "saved_reports": {"pro", "business"},
+        "exports": {"pro", "business"},
+    }
+    if plan not in allowed_plans[feature]:
+        raise HTTPException(
+            status_code=403,
+            detail=f"{feature.replace('_', ' ').capitalize()} requires "
+            f"{'Business' if feature == 'business_analytics' else 'Pro'} or higher.",
+        )
+
+
+def _require_owned_history(user: dict[str, Any], dataset_id: str) -> str:
+    try:
+        normalized_id = str(uuid.UUID(dataset_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="Dataset was not found.") from exc
+    result = _supabase_request(
+        "/rest/v1/datalensai_dataset_history"
+        f"?select=dataset_id&dataset_id=eq.{normalized_id}&limit=1",
+        user["access_token"],
+    )
+    if not isinstance(result, list) or not result:
+        raise HTTPException(status_code=404, detail="Dataset was not found.")
+    return normalized_id
 
 
 def _supabase_request(
@@ -215,11 +428,8 @@ def _validate_mime(
     filename: str,
     content_type: str | None,
 ) -> None:
-    if not content_type or content_type == "application/octet-stream":
-        return
-
     extension = Path(filename).suffix.lower()
-    mime = content_type.split(";", 1)[0].strip().lower()
+    mime = (content_type or "").split(";", 1)[0].strip().lower()
 
     accepted = {
         ".csv": {
@@ -247,9 +457,13 @@ def _validate_mime(
 
     if extension in accepted and mime not in accepted[extension]:
         raise ValueError(
-            f"The file content type '{mime}' does not match the "
+            f"The file content type '{mime or 'missing'}' does not match the "
             f"{extension or 'unknown'} file extension."
         )
+
+
+def _invalid_upload_detail(message: str) -> dict[str, str]:
+    return {"validation_status": "Invalid", "message": message}
 
 
 def _apply_filters(
@@ -365,7 +579,409 @@ def account_usage(
         payload={},
     )
 
+    return _normalize_rpc_result(result)
+
+
+@app.get("/api/account/history")
+def account_dataset_history(
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[dict[str, Any]]:
+    _require_feature(user, "dataset_history")
+    result = _supabase_request(
+        "/rest/v1/datalensai_dataset_history"
+        "?select=dataset_id,name,profile,created_at,updated_at"
+        "&order=created_at.desc&limit=100",
+        user["access_token"],
+    )
+    if not isinstance(result, list):
+        raise HTTPException(status_code=502, detail="Invalid dataset history response.")
     return result
+
+
+@app.get("/api/reports/saved")
+def saved_reports(
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[dict[str, Any]]:
+    _require_feature(user, "saved_reports")
+    result = _supabase_request(
+        "/rest/v1/datalensai_saved_reports"
+        "?select=id,dataset_id,title,report_data,created_at,updated_at"
+        "&order=updated_at.desc&limit=100",
+        user["access_token"],
+    )
+    if not isinstance(result, list):
+        raise HTTPException(status_code=502, detail="Invalid saved reports response.")
+    return result
+
+
+@app.post("/api/reports/saved")
+def save_report(
+    request: SavedReportRequest,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    _require_feature(user, "saved_reports")
+    dataset_id = _require_owned_history(user, str(request.dataset_id))
+    result = _supabase_request(
+        "/rest/v1/rpc/datalensai_save_report",
+        user["access_token"],
+        method="POST",
+        payload={
+            "p_dataset_id": dataset_id,
+            "p_title": request.title,
+            "p_report_data": request.report_data,
+        },
+    )
+    return _normalize_rpc_result(result)
+
+
+@app.delete("/api/reports/saved/{report_id}")
+def delete_saved_report(
+    report_id: uuid.UUID,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    _require_feature(user, "saved_reports")
+    result = _supabase_request(
+        "/rest/v1/rpc/datalensai_delete_saved_report",
+        user["access_token"],
+        method="POST",
+        payload={"p_report_id": str(report_id)},
+    )
+    return _normalize_rpc_result(result)
+
+
+def _csv_safe_text(value: str) -> str:
+    if value.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
+
+def _csv_bytes(payload: dict[str, Any] | list[Any]) -> bytes:
+    rows = payload if isinstance(payload, list) else [payload]
+    normalized = [
+        row if isinstance(row, dict) else {"value": row}
+        for row in rows
+    ]
+    columns = list(dict.fromkeys(
+        key for row in normalized for key in row.keys()
+    ))
+    output = io.StringIO(newline="")
+    writer = csv.DictWriter(output, fieldnames=columns, extrasaction="ignore")
+    writer.writerow({column: _csv_safe_text(column) for column in columns})
+    for row in normalized:
+        clean = {}
+        for column in columns:
+            value = row.get(column)
+            if isinstance(value, (dict, list)):
+                value = json.dumps(value, ensure_ascii=False)
+            elif value is None:
+                value = ""
+            elif isinstance(value, (int, float)) and not isinstance(value, bool):
+                value = str(value)
+            else:
+                value = _csv_safe_text(str(value))
+            clean[column] = value
+        writer.writerow(clean)
+    return output.getvalue().encode("utf-8-sig")
+
+
+@app.post("/api/datasets/{dataset_id}/exports")
+def export_dataset_artifact(
+    dataset_id: str,
+    request: DatasetExportRequest,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> Response:
+    _require_feature(user, "exports")
+    dataset_id = _require_owned_history(user, dataset_id)
+    history = _supabase_request(
+        "/rest/v1/datalensai_dataset_history"
+        f"?select=name&dataset_id=eq.{dataset_id}&limit=1",
+        user["access_token"],
+    )
+    dataset_name = history[0]["name"] if isinstance(history, list) and history else "dataset"
+
+    if request.format == "json":
+        content = json.dumps(
+            request.payload,
+            ensure_ascii=False,
+            indent=2,
+            default=str,
+        ).encode("utf-8")
+        media_type = "application/json"
+    elif request.format == "csv":
+        content = _csv_bytes(request.payload)
+        media_type = "text/csv; charset=utf-8"
+    else:
+        if request.kind != "report" or not isinstance(request.payload, dict):
+            raise HTTPException(status_code=422, detail="PDF export requires a report object.")
+        content = generate_report_pdf(request.kind, request.payload)
+        media_type = "application/pdf"
+
+    filename = safe_filename(f"datalensai-{dataset_name}-{request.kind}", request.format)
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.get("/api/subscription/payment-details")
+def subscription_payment_details(
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    return {
+        "configured": settings.upi_checkout_configured,
+        "upi_id": settings.upi_id.strip() if settings.upi_checkout_configured else "",
+        "payee_name": settings.upi_payee_name.strip() if settings.upi_checkout_configured else "",
+        "qr_image_url": settings.upi_qr_image_url.strip(),
+        "currency": "INR",
+        "plans": {
+            "pro": {"label": "Pro", "amount": 39900},
+            "business": {"label": "Business", "amount": 99900},
+        },
+    }
+
+
+@app.post("/api/subscription/payment-requests")
+async def create_upi_payment_request(
+    plan: str = Form(...),
+    utr: str = Form(..., min_length=6, max_length=64),
+    screenshot: UploadFile | None = File(default=None),
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    if not settings.upi_checkout_configured:
+        raise HTTPException(
+            status_code=503,
+            detail="Manual UPI checkout requires UPI_ID, UPI_PAYEE_NAME, and SUPABASE_SERVICE_ROLE_KEY configuration.",
+        )
+    if plan not in {"pro", "business"}:
+        raise HTTPException(status_code=422, detail="Choose a supported subscription plan.")
+
+    transaction_id = utr.strip()
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{5,63}", transaction_id):
+        raise HTTPException(
+            status_code=422,
+            detail="Enter a UPI transaction ID / UTR containing 6–64 letters, numbers, or hyphens.",
+        )
+
+    request_id = str(uuid.uuid4())
+    evidence_path = None
+    evidence_mime = None
+    if screenshot is not None:
+        screenshot_bytes = await screenshot.read(5 * 1024 * 1024 + 1)
+        if len(screenshot_bytes) > 5 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Payment screenshot exceeds the 5 MiB limit.")
+        extension, evidence_mime = _validate_upi_screenshot(
+            screenshot.filename or "",
+            screenshot.content_type,
+            screenshot_bytes,
+        )
+        evidence_path = f"{user['id']}/{request_id}/{uuid.uuid4()}{extension}"
+        _supabase_storage_request(
+            evidence_path,
+            "POST",
+            data=screenshot_bytes,
+            content_type=evidence_mime,
+        )
+
+    try:
+        result = _normalize_rpc_result(_supabase_admin_rpc(
+            "datalensai_create_upi_payment_request",
+            {
+                "p_id": request_id,
+                "p_user_id": user["id"],
+                "p_plan": plan,
+                "p_utr": transaction_id,
+                "p_evidence_path": evidence_path,
+                "p_evidence_mime": evidence_mime,
+            },
+        ))
+    except HTTPException as exc:
+        try:
+            _remove_payment_evidence(evidence_path)
+        except HTTPException:
+            logger.exception("Could not remove unlinked payment evidence after request failure.")
+            raise HTTPException(
+                status_code=502,
+                detail="Payment request failed and its unlinked screenshot could not be cleaned up.",
+            ) from exc
+        raise
+
+    if not result.get("created"):
+        try:
+            _remove_payment_evidence(evidence_path)
+        except HTTPException as exc:
+            logger.exception("Could not remove duplicate UPI payment evidence.")
+            raise HTTPException(
+                status_code=502,
+                detail="Duplicate transaction ID was rejected, but its unlinked screenshot could not be cleaned up.",
+            ) from exc
+        raise HTTPException(
+            status_code=409,
+            detail="This UPI transaction ID has already been submitted for verification.",
+        )
+    return result
+
+
+@app.get("/api/subscription/payment-requests")
+def my_upi_payment_requests(
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[dict[str, Any]]:
+    result = _supabase_request(
+        "/rest/v1/datalensai_upi_payment_requests"
+        "?select=id,plan,amount,currency,utr,status,submitted_at,reviewed_at,review_note,subscription_start,subscription_end"
+        "&order=submitted_at.desc&limit=100",
+        user["access_token"],
+    )
+    if not isinstance(result, list):
+        raise HTTPException(status_code=502, detail="Invalid payment request history response.")
+    return result
+
+
+@app.get("/api/admin/access")
+def admin_access(
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, bool]:
+    allowed_ids = {
+        value.strip().lower()
+        for value in settings.admin_user_ids.split(",")
+        if value.strip()
+    }
+    return {"is_admin": bool(user.get("id") and user["id"].lower() in allowed_ids)}
+
+
+@app.get("/api/admin/payment-requests")
+def admin_upi_payment_requests(
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[dict[str, Any]]:
+    _require_admin(user)
+    result = _supabase_admin_request(
+        "/rest/v1/datalensai_upi_payment_requests"
+        "?select=id,user_id,plan,amount,currency,utr,status,evidence_path,evidence_mime,"
+        "submitted_at,reviewed_at,reviewed_by,review_note,subscription_start,subscription_end"
+        "&order=submitted_at.desc&limit=200"
+    )
+    if not isinstance(result, list):
+        raise HTTPException(status_code=502, detail="Invalid administrator payment queue response.")
+    return result
+
+
+@app.get("/api/admin/payment-requests/{request_id}/evidence")
+def admin_upi_payment_evidence(
+    request_id: uuid.UUID,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> Response:
+    _require_admin(user)
+    rows = _supabase_admin_request(
+        "/rest/v1/datalensai_upi_payment_requests"
+        "?select=evidence_path,evidence_mime"
+        f"&id=eq.{request_id}&limit=1"
+    )
+    if not isinstance(rows, list) or not rows or not rows[0].get("evidence_path"):
+        raise HTTPException(status_code=404, detail="Payment evidence was not found.")
+    evidence = rows[0]
+    content = _supabase_storage_request(evidence["evidence_path"], "GET")
+    return Response(
+        content=content,
+        media_type=evidence["evidence_mime"],
+        headers={"X-Content-Type-Options": "nosniff"},
+    )
+
+
+@app.post("/api/admin/payment-requests/{request_id}/decision")
+def review_upi_payment_request(
+    request_id: uuid.UUID,
+    decision: UpiPaymentDecision,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    _require_admin(user)
+    result = _normalize_rpc_result(_supabase_admin_rpc(
+        "datalensai_review_upi_payment_request",
+        {
+            "p_request_id": str(request_id),
+            "p_decision": decision.decision,
+            "p_admin_user_id": user["id"],
+            "p_review_note": decision.review_note,
+        },
+    ))
+    if not result.get("updated"):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Payment request is already {result.get('status', 'reviewed')}.",
+        )
+    return result
+
+
+@app.post("/api/subscription/cancel")
+def cancel_subscription(
+    user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    result = _supabase_request(
+        "/rest/v1/rpc/datalensai_cancel_subscription",
+        user["access_token"],
+        method="POST",
+        payload={},
+    )
+    return _normalize_rpc_result(result)
+
+
+@app.get("/api/subscription/history")
+def subscription_history(
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[dict[str, Any]]:
+    result = _supabase_request(
+        "/rest/v1/datalensai_upi_payment_requests"
+        "?select=id,plan,amount,currency,utr,status,submitted_at,reviewed_at,review_note"
+        "&order=submitted_at.desc&limit=100",
+        user["access_token"],
+    )
+    if not isinstance(result, list):
+        raise HTTPException(status_code=502, detail="Invalid billing history response.")
+    return result
+
+
+@app.get("/api/subscription/invoices")
+def subscription_invoices(
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[dict[str, Any]]:
+    result = _supabase_request(
+        "/rest/v1/datalensai_invoices"
+        "?select=invoice_number,order_id,payment_id,payment_request_id,plan,amount,currency,issued_at"
+        "&order=issued_at.desc",
+        user["access_token"],
+    )
+    if not isinstance(result, list):
+        raise HTTPException(status_code=502, detail="Invalid invoice list response.")
+    return result
+
+
+@app.get("/api/subscription/invoices/{invoice_number}/download")
+def download_subscription_invoice(
+    invoice_number: str,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> Response:
+    if len(invoice_number) > 40:
+        raise HTTPException(status_code=404, detail="Invoice was not found.")
+    result = _supabase_request(
+        "/rest/v1/datalensai_invoices"
+        "?select=invoice_number,order_id,payment_id,payment_request_id,plan,amount,currency,customer_email,issued_at"
+        f"&invoice_number=eq.{quote(invoice_number, safe='')}&limit=1",
+        user["access_token"],
+    )
+    if not isinstance(result, list) or not result:
+        raise HTTPException(status_code=404, detail="Invoice was not found.")
+    try:
+        content = generate_invoice_pdf(result[0])
+    except InvoiceConfigurationError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition":
+                f'attachment; filename="{safe_filename(invoice_number, "pdf")}"'
+        },
+    )
 
 
 @app.post("/api/datasets/{dataset_id}/consume")
@@ -376,11 +992,32 @@ def consume_analysis(
     # Confirm that the dataset belongs to this account.
     _get_dataset(dataset_id, user["id"])
 
+    dataset_record = datasets[dataset_id]
+    profile_snapshot = copy.deepcopy(dataset_record["profile"])
+    profile_snapshot.pop("preview", None)
+    profile_snapshot.pop("filter_options", None)
+    for column in profile_snapshot.get("columns", []):
+        if isinstance(column, dict):
+            column.pop("sample", None)
+    if len(json.dumps(
+        profile_snapshot,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")) > 2_000_000:
+        raise HTTPException(
+            status_code=413,
+            detail="This dataset profile is too large to persist in account history.",
+        )
+
     result = _supabase_request(
-        "/rest/v1/rpc/datalensai_consume_analysis",
+        "/rest/v1/rpc/datalensai_consume_analysis_with_history",
         user["access_token"],
         method="POST",
-        payload={"p_dataset_id": dataset_id},
+        payload={
+            "p_dataset_id": dataset_id,
+            "p_name": dataset_record["name"],
+            "p_profile": profile_snapshot,
+        },
     )
 
     if isinstance(result, list):
@@ -427,13 +1064,15 @@ async def upload_dataset(
     if not selected_files:
         raise HTTPException(
             status_code=422,
-            detail="Select at least one file to upload.",
+            detail=_invalid_upload_detail("Select at least one file to upload."),
         )
 
     if len(selected_files) > 5:
         raise HTTPException(
             status_code=413,
-            detail="Upload limit exceeded. You can upload a maximum of 5 files at a time.",
+            detail=_invalid_upload_detail(
+                "Upload limit exceeded. You can upload a maximum of 5 files at a time."
+            ),
         )
 
     dataset_id = str(uuid.uuid4())
@@ -454,7 +1093,9 @@ async def upload_dataset(
             if total_bytes > settings.max_upload_bytes:
                 raise HTTPException(
                     status_code=413,
-                    detail="The upload batch exceeds the configured file size limit.",
+                    detail=_invalid_upload_detail(
+                        "The upload batch exceeds the configured file size limit."
+                    ),
                 )
 
             filename = Path(
@@ -516,7 +1157,7 @@ async def upload_dataset(
     except ValueError as exc:
         raise HTTPException(
             status_code=422,
-            detail=str(exc),
+            detail=_invalid_upload_detail(str(exc)),
         ) from exc
 
     worksheet_options = (
@@ -541,6 +1182,7 @@ async def upload_dataset(
         "user_id": user["id"],
         "frame": frame,
         "name": profile.name,
+        "profile": profile.model_dump(mode="json"),
         "files": file_records,
     }
 
@@ -617,6 +1259,7 @@ def dataset_chat(
             request.worksheet,
         )
 
+        _require_feature(user, "ai_insights")
         frame = _apply_filters(
             frame,
             request.filters,
@@ -656,6 +1299,7 @@ def dataset_forecast(
             request.worksheet,
         )
 
+        _require_feature(user, "forecasting")
         filtered_frame = _apply_filters(
             frame,
             request.filters,
@@ -689,6 +1333,7 @@ def dataset_automl(
         dataset_id,
         user["id"],
     )
+    _require_feature(user, "business_analytics")
 
     try:
         from app.services.automl import train_model

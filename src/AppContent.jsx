@@ -17,7 +17,21 @@ import {
 import LandingPage from './sections/LandingPage';
 import PowerBiDashboard from './dashboard/PowerBiDashboard';
 import { ANALYSIS_LIMIT } from './services/analysisUsage';
-import { supabase } from './lib/supabase';
+import phonePeQr from '../phonepe-qr.webp.jpeg';
+import {
+  cancelSubscription,
+  createUpiPaymentRequest,
+  decideUpiPaymentRequest,
+  downloadInvoice,
+  getAdminAccess,
+  getAdminPaymentEvidence,
+  getAdminPaymentRequests,
+  getDatasetHistory,
+  getAccountUsage,
+  getSubscriptionPaymentDetails,
+  getSubscriptionInvoices,
+  getUpiPaymentRequests,
+} from './services/api';
 
 function normalizeProfile(profile) {
   const numericColumns = profile.columns.filter(
@@ -125,26 +139,47 @@ function normalizeProfile(profile) {
 function AppContent({ user, onLogout }) {
   const [view, setView] = useState('landing');
   const [dataProfile, setDataProfile] = useState(null);
+  const [datasetAvailable, setDatasetAvailable] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [showPricing, setShowPricing] = useState(false);
   const [datasetHistory, setDatasetHistory] = useState([]);
+  const [datasetHistoryError, setDatasetHistoryError] = useState('');
+  const [datasetHistoryLoading, setDatasetHistoryLoading] = useState(false);
 
   const [analysisCount, setAnalysisCount] = useState(0);
   const [plan, setPlan] = useState('free');
   const [subscriptionStatus, setSubscriptionStatus] = useState('inactive');
+  const [usageLimit, setUsageLimit] = useState(ANALYSIS_LIMIT);
+  const [renewsAt, setRenewsAt] = useState(null);
+  const [cancelAtPeriodEnd, setCancelAtPeriodEnd] = useState(false);
   const [usageReady, setUsageReady] = useState(false);
   const [usageError, setUsageError] = useState('');
   const [usageLoadError, setUsageLoadError] = useState('');
+  const [billingHistoryError, setBillingHistoryError] = useState('');
+  const [billingInvoices, setBillingInvoices] = useState([]);
+  const [billingInvoiceError, setBillingInvoiceError] = useState('');
+  const [billingMessage, setBillingMessage] = useState('');
+  const [billingError, setBillingError] = useState('');
+  const [billingBusy, setBillingBusy] = useState(false);
+  const [paymentDetails, setPaymentDetails] = useState(null);
+  const [selectedCheckoutPlan, setSelectedCheckoutPlan] = useState('');
+  const [paymentUtr, setPaymentUtr] = useState('');
+  const [paymentScreenshot, setPaymentScreenshot] = useState(null);
+  const [paymentRequests, setPaymentRequests] = useState([]);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminPaymentRequests, setAdminPaymentRequests] = useState([]);
+  const [adminReviewNotes, setAdminReviewNotes] = useState({});
 
   const isPaid =
     plan !== 'free' &&
-    ['active', 'trialing'].includes(subscriptionStatus);
+    ['active', 'trialing', 'canceling'].includes(subscriptionStatus);
 
   const displayedCount = isPaid
     ? analysisCount
-    : Math.min(analysisCount, ANALYSIS_LIMIT);
+    : Math.min(analysisCount, usageLimit);
 
-  const isLimitReached = !isPaid && displayedCount >= ANALYSIS_LIMIT;
+  const isLimitReached =
+    usageReady && !usageLoadError && displayedCount >= usageLimit;
 
   const loadAccountUsage = useCallback(async () => {
     if (!user?.id) return;
@@ -153,35 +188,32 @@ function AppContent({ user, onLogout }) {
     setUsageLoadError('');
 
     try {
-      const { data: subscription, error: subscriptionError } =
-        await supabase
-          .from('datalensai_subscriptions')
-          .select('plan, status')
-          .eq('user_id', user.id)
-          .maybeSingle();
-
-      if (subscriptionError) throw subscriptionError;
-
-      const { count, error: usageErrorResult } = await supabase
-        .from('datalensai_analysis_usage')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', user.id);
-
-      if (usageErrorResult) throw usageErrorResult;
-
-      const currentPlan = subscription?.plan || 'free';
-      const currentStatus = subscription?.status || 'inactive';
+      const usage = await getAccountUsage();
+      const currentPlan = usage?.plan || 'free';
+      const currentStatus = usage?.status || 'inactive';
+      const count = Number(usage?.usage ?? 0);
 
       setPlan(currentPlan);
       setSubscriptionStatus(currentStatus);
-      setAnalysisCount(count || 0);
+      setUsageLimit(Number(usage?.limit ?? ANALYSIS_LIMIT));
+      setAnalysisCount(count);
+      setRenewsAt(usage?.renews_at || null);
+      setCancelAtPeriodEnd(Boolean(usage?.cancel_at_period_end));
+      if (['pro', 'business'].includes(currentPlan)) {
+        try {
+          const history = await getDatasetHistory();
+          setDatasetHistory(Array.isArray(history) ? history : []);
+          setDatasetHistoryError('');
+        } catch (error) {
+          setDatasetHistoryError(error.message);
+        }
+      }
 
       if (
-        currentPlan === 'free' &&
-        (count || 0) >= ANALYSIS_LIMIT
+        count >= Number(usage?.limit ?? ANALYSIS_LIMIT)
       ) {
         setUsageError(
-          'You have used all 5 free analyses. Upgrade your plan to continue.'
+          `You have used all ${Number(usage?.limit ?? ANALYSIS_LIMIT)} monthly analyses. Upgrade your plan or try again next month.`
         );
       } else {
         setUsageError('');
@@ -200,7 +232,147 @@ function AppContent({ user, onLogout }) {
     loadAccountUsage();
   }, [loadAccountUsage]);
 
-  const handleAnalysisSuccess = (profile, count) => {
+  useEffect(() => {
+    if (!showPricing) return;
+
+    let active = true;
+    setBillingHistoryError('');
+    getSubscriptionPaymentDetails()
+      .then((details) => {
+        if (active) setPaymentDetails(details);
+      })
+      .catch((error) => {
+        if (active) setBillingError(error.message);
+      });
+    getUpiPaymentRequests()
+      .then((requests) => {
+        if (active) setPaymentRequests(Array.isArray(requests) ? requests : []);
+      })
+      .catch((error) => {
+        if (active) setBillingHistoryError(error.message);
+      });
+    getAdminAccess()
+      .then(async ({ is_admin: admin }) => {
+        if (!active) return;
+        setIsAdmin(Boolean(admin));
+        if (admin) {
+          const requests = await getAdminPaymentRequests();
+          if (active) setAdminPaymentRequests(Array.isArray(requests) ? requests : []);
+        }
+      })
+      .catch((error) => {
+        if (active) setBillingError(error.message);
+      });
+    getSubscriptionInvoices()
+      .then((invoices) => {
+        if (active) setBillingInvoices(Array.isArray(invoices) ? invoices : []);
+      })
+      .catch((error) => {
+        if (active) setBillingInvoiceError(error.message);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [showPricing]);
+
+  const handleSubscribe = (selectedPlan) => {
+    setSelectedCheckoutPlan(selectedPlan);
+    setPaymentUtr('');
+    setPaymentScreenshot(null);
+    setBillingError('');
+    setBillingMessage('');
+  };
+
+  const handlePaymentSubmission = async (event) => {
+    event.preventDefault();
+    if (!selectedCheckoutPlan) return;
+    setBillingBusy(true);
+    setBillingError('');
+    setBillingMessage('');
+    try {
+      const request = await createUpiPaymentRequest(
+        selectedCheckoutPlan,
+        paymentUtr,
+        paymentScreenshot
+      );
+      setPaymentRequests((current) => [request, ...current]);
+      setBillingMessage('Payment request submitted. Your plan will activate only after an administrator verifies the transaction.');
+      setSelectedCheckoutPlan('');
+      setPaymentUtr('');
+      setPaymentScreenshot(null);
+      const history = await getUpiPaymentRequests();
+      setPaymentRequests(Array.isArray(history) ? history : []);
+    } catch (error) {
+      setBillingError(error.message);
+    } finally {
+      setBillingBusy(false);
+    }
+  };
+
+  const handlePaymentDecision = async (requestId, decision) => {
+    setBillingBusy(true);
+    setBillingError('');
+    setBillingMessage('');
+    try {
+      await decideUpiPaymentRequest(
+        requestId,
+        decision,
+        adminReviewNotes[requestId] || ''
+      );
+      const [queue, history, invoices] = await Promise.all([
+        getAdminPaymentRequests(),
+        getUpiPaymentRequests(),
+        getSubscriptionInvoices(),
+      ]);
+      setAdminPaymentRequests(Array.isArray(queue) ? queue : []);
+      setPaymentRequests(Array.isArray(history) ? history : []);
+      setBillingInvoices(Array.isArray(invoices) ? invoices : []);
+      if (decision === 'approved') {
+        await loadAccountUsage();
+        setBillingMessage('Payment approved and subscription activated.');
+      } else {
+        setBillingMessage('Payment request rejected.');
+      }
+    } catch (error) {
+      setBillingError(error.message);
+    } finally {
+      setBillingBusy(false);
+    }
+  };
+
+  const handleViewPaymentEvidence = async (requestId) => {
+    setBillingError('');
+    try {
+      const evidence = await getAdminPaymentEvidence(requestId);
+      const url = URL.createObjectURL(evidence);
+      const link = document.createElement('a');
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      setBillingError(error.message);
+    }
+  };
+
+  const handleCancelSubscription = async () => {
+    setBillingBusy(true);
+    setBillingError('');
+    setBillingMessage('');
+    try {
+      await cancelSubscription();
+      await loadAccountUsage();
+      setBillingMessage('Cancellation is scheduled for the end of your current billing period.');
+    } catch (error) {
+      setBillingError(error.message);
+    } finally {
+      setBillingBusy(false);
+    }
+  };
+
+  const handleAnalysisSuccess = (profile, count, usage) => {
     const nextCount = Number(count);
 
     if (Number.isFinite(nextCount)) {
@@ -209,6 +381,16 @@ function AppContent({ user, onLogout }) {
       setAnalysisCount((previous) => previous + 1);
     }
 
+    if (usage && typeof usage === 'object') {
+      setPlan(usage.plan || 'free');
+      setSubscriptionStatus(usage.status || 'inactive');
+      setUsageLimit(Number(usage.limit ?? ANALYSIS_LIMIT));
+      setRenewsAt(usage.renews_at || null);
+      setCancelAtPeriodEnd(Boolean(usage.cancel_at_period_end));
+    }
+
+    setUsageReady(true);
+    setUsageLoadError('');
     setUsageError('');
 
     setDatasetHistory((history) => [
@@ -225,10 +407,40 @@ function AppContent({ user, onLogout }) {
     ]);
   };
 
-  const openDatasetHistory = () => setShowHistory(true);
+  const openDatasetHistory = async () => {
+    setShowHistory(true);
+    if (!isPaid) return;
+    setDatasetHistoryLoading(true);
+    setDatasetHistoryError('');
+    try {
+      const history = await getDatasetHistory();
+      setDatasetHistory(Array.isArray(history) ? history : []);
+    } catch (error) {
+      setDatasetHistoryError(error.message);
+    } finally {
+      setDatasetHistoryLoading(false);
+    }
+  };
+
+  const handleInvoiceDownload = async (invoiceNumber) => {
+    try {
+      const { blob, filename } = await downloadInvoice(invoiceNumber);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setBillingInvoiceError(error.message);
+    }
+  };
 
   const restoreDataset = (dataset) => {
     setDataProfile(normalizeProfile(dataset.profile));
+    setDatasetAvailable(Array.isArray(dataset.files) && dataset.files.length > 0);
     setShowHistory(false);
     setView('dashboard');
   };
@@ -246,13 +458,19 @@ function AppContent({ user, onLogout }) {
           >
             <LandingPage
               user={user}
+              onOpenBilling={() => {
+                setView('dashboard');
+                setShowPricing(true);
+              }}
               analysisCount={displayedCount}
-              usageReady={usageReady}
+              usageLimit={usageLimit}
+              plan={plan}
+              usageReady={usageReady && !usageLoadError}
               usageError={
                 usageLoadError ||
                 usageError ||
                 (isLimitReached
-                  ? 'You have used all 5 free analyses. Upgrade your plan to continue.'
+                  ? `You have used all ${usageLimit} monthly analyses. Upgrade your plan to continue.`
                   : '')
               }
               onUsageChange={handleAnalysisSuccess}
@@ -261,10 +479,14 @@ function AppContent({ user, onLogout }) {
                   .querySelector('section:nth-of-type(2)')
                   ?.scrollIntoView({ behavior: 'smooth' });
               }}
-              onUploadStart={() => setDataProfile(null)}
+              onUploadStart={() => {
+                setDataProfile(null);
+                setDatasetAvailable(false);
+              }}
               onUploadComplete={(profile) => {
                 if (profile?.dataset_id) {
                   setDataProfile(normalizeProfile(profile));
+                  setDatasetAvailable(true);
                   setView('dashboard');
                 }
               }}
@@ -430,11 +652,9 @@ function AppContent({ user, onLogout }) {
                       color: 'var(--text-secondary)',
                     }}
                   >
-                    {usageReady
-                      ? isPaid
-                        ? `${plan.toUpperCase()} plan · Unlimited analyses`
-                        : `${displayedCount} of ${ANALYSIS_LIMIT} successful analyses used`
-                      : 'Loading account usage...'}
+                    {usageReady && !usageLoadError
+                      ? `${plan.toUpperCase()} plan · ${displayedCount} of ${usageLimit} monthly analyses used`
+                      : usageLoadError ? 'Usage unavailable' : 'Loading account usage...'}
                   </span>
                 </div>
               </div>
@@ -448,9 +668,9 @@ function AppContent({ user, onLogout }) {
                 }}
               >
                 <span className="light-mode-badge">
-                  {isPaid
-                    ? 'Paid plan active'
-                    : `${Math.max(0, ANALYSIS_LIMIT - displayedCount)} remaining`}
+                  {usageReady && !usageLoadError
+                    ? `${Math.max(0, usageLimit - displayedCount)} remaining`
+                    : usageLoadError ? 'Usage unavailable' : 'Loading usage…'}
                 </span>
 
                 {!isPaid && (
@@ -510,9 +730,10 @@ function AppContent({ user, onLogout }) {
               >
                 <AlertCircle size={21} />
                 <div style={{ flex: 1 }}>
-                  <strong>Free plan limit reached</strong>
+                  <strong>Monthly analysis limit reached</strong>
                   <p style={{ margin: '4px 0 0', fontSize: '0.85rem' }}>
-                    You have used all 5 free analyses. Upgrade to continue.
+                    You have used this month’s {usageLimit} analyses. Upgrade
+                    your plan or wait for the monthly reset.
                   </p>
                 </div>
                 <button
@@ -530,6 +751,8 @@ function AppContent({ user, onLogout }) {
                 <PowerBiDashboard
                   key={dataProfile.dataset_id}
                   dataProfile={dataProfile}
+                  plan={plan}
+                  datasetAvailable={datasetAvailable}
                   onProfileChange={(profile) =>
                     setDataProfile(normalizeProfile(profile))
                   }
@@ -555,7 +778,9 @@ function AppContent({ user, onLogout }) {
               <div className="profile-panel">
                 <div className="profile-panel-header">
                   <div>
-                    <p className="eyebrow">Current session</p>
+                    <p className="eyebrow">
+                      {isPaid ? 'Persistent account history' : 'Current session'}
+                    </p>
                     <h2>Dataset history</h2>
                   </div>
 
@@ -569,9 +794,15 @@ function AppContent({ user, onLogout }) {
                   </button>
                 </div>
 
-                {datasetHistory.length === 0 && (
+                {datasetHistoryLoading && (
+                  <p className="profile-note">Loading saved dataset history…</p>
+                )}
+                {datasetHistoryError && (
+                  <p role="alert" className="profile-note">{datasetHistoryError}</p>
+                )}
+                {datasetHistory.length === 0 && !datasetHistoryLoading && (
                   <p className="profile-note">
-                    No datasets have been analyzed in this session.
+                    No datasets have been analyzed yet.
                   </p>
                 )}
 
@@ -613,8 +844,8 @@ function AppContent({ user, onLogout }) {
                             color: 'var(--text-secondary)',
                           }}
                         >
-                          {new Date(dataset.created_at).toLocaleString()} · 1
-                          file
+                          {new Date(dataset.created_at || dataset.updated_at).toLocaleString()}
+                          {isPaid ? ' · Saved to account' : ' · Current session'}
                         </span>
                       </span>
                     </button>
@@ -679,6 +910,17 @@ function AppContent({ user, onLogout }) {
                     Your account: {user?.email}
                   </p>
 
+                  {usageReady && !usageLoadError && (
+                    <p style={{ color: 'var(--text-secondary)', marginTop: '8px' }}>
+                      Current plan: <strong>{plan.toUpperCase()}</strong>
+                      {' · '}{displayedCount}/{usageLimit} analyses used this month
+                      {renewsAt && (
+                        <> · {cancelAtPeriodEnd ? 'Access ends' : 'Renews'}{' '}
+                          {new Date(renewsAt).toLocaleDateString()}</>
+                      )}
+                    </p>
+                  )}
+
                   <div
                     style={{
                       display: 'grid',
@@ -687,61 +929,317 @@ function AppContent({ user, onLogout }) {
                       marginTop: '20px',
                     }}
                   >
-                    <div
-                      style={{
-                        padding: '18px',
-                        borderRadius: '12px',
-                        border: '1px solid var(--border-glow)',
-                      }}
-                    >
-                      <h3>Free</h3>
-                      <h2>₹0</h2>
-                      <p>5 successful analyses</p>
-                      {plan === 'free' && (
-                        <span>
-                          <CheckCircle2 size={15} /> Current plan
-                        </span>
-                      )}
-                    </div>
-
-                    <div
-                      style={{
-                        padding: '18px',
-                        borderRadius: '12px',
-                        border: '1px solid var(--border-glow)',
-                      }}
-                    >
-                      <h3>Pro</h3>
-                      <h2>₹399/month</h2>
-                      <p>Unlimited analyses</p>
-                      <p>For individual users</p>
-                    </div>
-
-                    <div
-                      style={{
-                        padding: '18px',
-                        borderRadius: '12px',
-                        border: '1px solid var(--border-glow)',
-                      }}
-                    >
-                      <h3>Business</h3>
-                      <h2>₹999/month</h2>
-                      <p>Unlimited analyses</p>
-                      <p>For business users</p>
-                    </div>
+                    {[
+                      {
+                        id: 'free',
+                        title: 'Free',
+                        price: '₹0',
+                        details: ['5 analyses/month', 'Core data profiling'],
+                      },
+                      {
+                        id: 'pro',
+                        title: 'Pro',
+                        price: '₹399/month',
+                        details: [
+                          '100 analyses/month',
+                          'AI insights and forecasting',
+                          'Dataset history and saved reports',
+                          'JSON, CSV, PDF exports',
+                        ],
+                      },
+                      {
+                        id: 'business',
+                        title: 'Business',
+                        price: '₹999/month',
+                        details: [
+                          '500 analyses/month',
+                          'All Pro features',
+                          'Business analytics',
+                        ],
+                      },
+                    ].map((item) => (
+                      <div
+                        key={item.id}
+                        style={{
+                          padding: '18px',
+                          borderRadius: '12px',
+                          border: `1px solid ${plan === item.id ? 'var(--primary)' : 'var(--border-glow)'}`,
+                          background: plan === item.id ? 'var(--accent-soft)' : 'transparent',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '10px',
+                        }}
+                      >
+                        <div>
+                          <h3>{item.title}</h3>
+                          <h2>{item.price}</h2>
+                        </div>
+                        <div style={{ color: 'var(--text-secondary)', fontSize: '0.84rem' }}>
+                          {item.details.map((detail) => (
+                            <p key={detail} style={{ margin: '5px 0' }}>{detail}</p>
+                          ))}
+                        </div>
+                        {item.id !== 'free' && (
+                          <button
+                            type="button"
+                            className="btn-primary"
+                            disabled={billingBusy}
+                            onClick={() => handleSubscribe(item.id)}
+                          >
+                            {billingBusy ? 'Please wait…' : plan === item.id ? `Renew ${item.title}` : `Choose ${item.title}`}
+                          </button>
+                        )}
+                        {plan === item.id && (
+                          <span style={{ color: 'var(--primary)', fontSize: '0.82rem' }}>
+                            <CheckCircle2 size={15} /> Current plan
+                          </span>
+                        )}
+                      </div>
+                    ))}
                   </div>
 
-                  <p
-                    style={{
-                      marginTop: '20px',
-                      fontSize: '0.85rem',
-                      color: 'var(--text-secondary)',
-                    }}
-                  >
-                    Razorpay checkout is not connected yet. No payment will be
-                    charged from this screen. We will connect verified monthly
-                    subscriptions in the next step.
+                  <p style={{ marginTop: '16px', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                    Pay using the displayed PhonePe QR/UPI details. Every payment is checked manually; subscriptions do not renew automatically.
                   </p>
+
+                  {selectedCheckoutPlan && (
+                    <section
+                      style={{
+                        marginTop: '20px',
+                        padding: '18px',
+                        border: '1px solid var(--border-glow)',
+                        borderRadius: '12px',
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                        gap: '20px',
+                        alignItems: 'start',
+                      }}
+                    >
+                      <div>
+                        <img
+                          src={paymentDetails?.qr_image_url || phonePeQr}
+                          alt="PhonePe UPI payment QR code"
+                          style={{
+                            display: 'block',
+                            width: '100%',
+                            maxWidth: '220px',
+                            borderRadius: '8px',
+                            background: '#fff',
+                          }}
+                        />
+                      </div>
+                      <div>
+                        <h3 style={{ marginTop: 0 }}>Manual UPI payment</h3>
+                        <p>
+                          Plan: <strong>{selectedCheckoutPlan === 'pro' ? 'Pro' : 'Business'}</strong>
+                          {' · '}Amount:{' '}
+                          <strong>
+                            ₹{(
+                              Number(paymentDetails?.plans?.[selectedCheckoutPlan]?.amount) ||
+                              (selectedCheckoutPlan === 'pro' ? 39900 : 99900)
+                            ) / 100}
+                          </strong>
+                        </p>
+                        {paymentDetails?.configured ? (
+                          <p>
+                            Pay to <strong>{paymentDetails.payee_name}</strong>
+                            {' · '}UPI ID <strong>{paymentDetails.upi_id}</strong>
+                          </p>
+                        ) : (
+                          <p role="alert" style={{ color: 'var(--neon-red)' }}>
+                            UPI checkout has not been configured by the administrator. You can’t submit a payment request yet.
+                          </p>
+                        )}
+                        <form onSubmit={handlePaymentSubmission}>
+                          <label htmlFor="upi-utr">UPI transaction ID / UTR</label>
+                          <input
+                            id="upi-utr"
+                            value={paymentUtr}
+                            onChange={(event) => setPaymentUtr(event.target.value)}
+                            minLength={6}
+                            maxLength={64}
+                            required
+                            autoComplete="off"
+                            style={{ display: 'block', width: '100%', margin: '6px 0 12px' }}
+                          />
+                          <label htmlFor="upi-screenshot">Payment screenshot (optional, PNG/JPEG/WebP, up to 5 MiB)</label>
+                          <input
+                            id="upi-screenshot"
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            onChange={(event) => setPaymentScreenshot(event.target.files?.[0] || null)}
+                            style={{ display: 'block', width: '100%', margin: '6px 0 12px' }}
+                          />
+                          <button
+                            type="submit"
+                            className="btn-primary"
+                            disabled={billingBusy || !paymentDetails?.configured}
+                          >
+                            {billingBusy ? 'Submitting…' : 'Submit for verification'}
+                          </button>
+                          <button
+                            type="button"
+                            className="sidebar-link"
+                            onClick={() => setSelectedCheckoutPlan('')}
+                            style={{ marginLeft: '10px' }}
+                          >
+                            Close
+                          </button>
+                        </form>
+                        <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                          Your plan stays unchanged while verification is pending. An authorized administrator must confirm the bank transaction; a screenshot or UTR alone never activates access.
+                        </p>
+                      </div>
+                    </section>
+                  )}
+
+                  {isPaid && !cancelAtPeriodEnd && (
+                    <button
+                      type="button"
+                      className="sidebar-link"
+                      disabled={billingBusy}
+                      onClick={handleCancelSubscription}
+                    >
+                      Cancel at period end
+                    </button>
+                  )}
+                  {cancelAtPeriodEnd && (
+                    <p style={{ color: 'var(--text-secondary)' }}>
+                      Cancellation is scheduled. Your paid access remains available until the current period ends.
+                    </p>
+                  )}
+                  {billingMessage && <p role="status" style={{ color: 'var(--neon-emerald)' }}>{billingMessage}</p>}
+                  {billingError && <p role="alert" style={{ color: 'var(--neon-red)' }}>{billingError}</p>}
+                  {billingHistoryError && (
+                    <p role="alert" style={{ color: 'var(--text-secondary)' }}>
+                      Billing history unavailable: {billingHistoryError}
+                    </p>
+                  )}
+
+                  <section style={{ marginTop: '24px' }}>
+                    <h3>Billing history</h3>
+                    <p style={{ margin: '6px 0 12px', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                      Payment references and downloadable invoice receipts are shown here. GST tax details require issuer configuration.
+                    </p>
+                    {paymentRequests.length === 0 && !billingHistoryError && (
+                      <p style={{ color: 'var(--text-secondary)' }}>No payments recorded.</p>
+                    )}
+                    {paymentRequests.map((payment) => (
+                      <div
+                        key={payment.id}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          gap: '12px',
+                          padding: '10px 0',
+                          borderTop: '1px solid var(--border-glow)',
+                          flexWrap: 'wrap',
+                          fontSize: '0.84rem',
+                        }}
+                      >
+                        <span>{payment.plan?.toUpperCase()} · UTR {payment.utr}</span>
+                        <span>₹{(Number(payment.amount) / 100).toLocaleString('en-IN')} · {payment.status === 'pending' ? 'Pending verification' : payment.status}</span>
+                        <span>{new Date(payment.submitted_at).toLocaleDateString()}</span>
+                        {payment.review_note && <span>Note: {payment.review_note}</span>}
+                        {payment.status === 'approved' && billingInvoices.find(
+                          (invoice) => invoice.payment_request_id === payment.id
+                        ) && (
+                          <button
+                            type="button"
+                            className="sidebar-link"
+                            onClick={() => handleInvoiceDownload(
+                              billingInvoices.find((invoice) => invoice.payment_request_id === payment.id).invoice_number
+                            )}
+                          >
+                            Download invoice
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {billingInvoiceError && (
+                      <p role="alert" style={{ color: 'var(--text-secondary)' }}>
+                        Invoice unavailable: {billingInvoiceError}
+                      </p>
+                    )}
+                  </section>
+
+                  {isAdmin && (
+                    <section style={{ marginTop: '28px' }}>
+                      <h3>Admin · UPI verification queue</h3>
+                      {adminPaymentRequests.length === 0 && (
+                        <p style={{ color: 'var(--text-secondary)' }}>No payment requests are waiting.</p>
+                      )}
+                      {adminPaymentRequests.map((request) => (
+                        <article
+                          key={request.id}
+                          style={{
+                            display: 'grid',
+                            gap: '8px',
+                            padding: '14px 0',
+                            borderTop: '1px solid var(--border-glow)',
+                          }}
+                        >
+                          <strong>
+                            {request.plan?.toUpperCase()} · ₹{(Number(request.amount) / 100).toLocaleString('en-IN')} · {request.status}
+                          </strong>
+                          <span>User: {request.user_id} · UTR: {request.utr}</span>
+                          <span>Submitted: {new Date(request.submitted_at).toLocaleString()}</span>
+                          {request.reviewed_at && (
+                            <span>
+                              Reviewed: {new Date(request.reviewed_at).toLocaleString()}
+                              {request.reviewed_by ? ` · Admin ${request.reviewed_by}` : ''}
+                              {request.review_note ? ` · ${request.review_note}` : ''}
+                            </span>
+                          )}
+                          {request.evidence_path && (
+                            <button
+                              type="button"
+                              className="sidebar-link"
+                              onClick={() => handleViewPaymentEvidence(request.id)}
+                              style={{ justifySelf: 'start' }}
+                            >
+                              View submitted screenshot
+                            </button>
+                          )}
+                          {request.status === 'pending' && (
+                            <>
+                              <label htmlFor={`review-note-${request.id}`}>Admin review note (optional)</label>
+                              <input
+                                id={`review-note-${request.id}`}
+                                value={adminReviewNotes[request.id] || ''}
+                                maxLength={1000}
+                                onChange={(event) => setAdminReviewNotes((current) => ({
+                                  ...current,
+                                  [request.id]: event.target.value,
+                                }))}
+                              />
+                              <div style={{ display: 'flex', gap: '8px' }}>
+                                <button
+                                  type="button"
+                                  className="btn-primary"
+                                  disabled={billingBusy}
+                                  onClick={() => handlePaymentDecision(request.id, 'approved')}
+                                >
+                                  Approve verified payment
+                                </button>
+                                <button
+                                  type="button"
+                                  className="sidebar-link"
+                                  disabled={billingBusy}
+                                  onClick={() => handlePaymentDecision(request.id, 'rejected')}
+                                >
+                                  Reject
+                                </button>
+                              </div>
+                              <small style={{ color: 'var(--text-secondary)' }}>
+                                Approve only after matching the UTR and exact amount against the bank/UPI account. Do not approve from a screenshot alone.
+                              </small>
+                            </>
+                          )}
+                        </article>
+                      ))}
+                    </section>
+                  )}
                 </div>
               </div>
             )}

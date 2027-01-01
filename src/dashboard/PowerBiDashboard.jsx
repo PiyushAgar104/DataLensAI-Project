@@ -1,15 +1,23 @@
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Sparkles, FileText, BarChart3, MapPin, TrendingUp, Layers,
   Database, UserCheck, Download, Search, RefreshCw, Filter,
-  CalendarDays, ChevronRight, Printer, Activity, Table2,
+  CalendarDays, ChevronRight, Activity, Table2,
   AlertCircle as CircleAlert, CheckCircle2, X, Brain, ArrowUpRight
 } from 'lucide-react';
 import AiNarrator from './AiNarrator';
 import DataChat from '../components/DataChat';
-import { forecastDataset, profileDataset } from '../services/api';
+import {
+  deleteSavedReport,
+  exportDataset,
+  forecastDataset,
+  getSavedReports,
+  profileDataset,
+  runAutoML,
+  saveSavedReport,
+} from '../services/api';
 
 export const getDynamicCategories = () => [];
 export const getDynamicQa = () => [];
@@ -22,6 +30,23 @@ const C = {
   orange: '#f59e0b',
   red: '#ef4444',
   muted: '#94a3b8',
+};
+
+const runBusinessModel = async () => {
+  setAutoMLLoading(true);
+  setAutoMLError('');
+  setAutoMLResult(null);
+  try {
+    const result = await runAutoML(profile.dataset_id, {
+      task: automlTask,
+      target_column: automlTask === 'clustering' ? null : automlTarget,
+    });
+    setAutoMLResult(result);
+  } catch (error) {
+    setAutoMLError(error?.message || 'Business model training failed.');
+  } finally {
+    setAutoMLLoading(false);
+  }
 };
 
 const styles = {
@@ -84,8 +109,7 @@ const formatNumber = (value) => {
 
 const safeArray = (value) => Array.isArray(value) ? value : [];
 
-const downloadFile = (content, filename, type) => {
-  const blob = new Blob([content], { type });
+const downloadFile = ({ blob, filename }) => {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -93,23 +117,7 @@ const downloadFile = (content, filename, type) => {
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(url);
-};
-
-const exportCSV = (rows, filename) => {
-  if (!rows.length) return;
-  const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
-  const escape = (value) => {
-    const text = value == null ? '' :
-      typeof value === 'object' ? JSON.stringify(value) : String(value);
-    return `"${text.replace(/"/g, '""')}"`;
-  };
-  const csv = [
-    columns.map(escape).join(','),
-    ...rows.map((row) => columns.map((column) => escape(row[column])).join(','))
-  ].join('\n');
-
-  downloadFile(csv, filename, 'text/csv;charset=utf-8;');
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
 function SectionTitle({ title, subtitle, icon: Icon }) {
@@ -237,6 +245,8 @@ function KpiCard({ item, index }) {
 
 export default function PowerBiDashboard({
   dataProfile,
+  plan = 'free',
+  datasetAvailable = true,
   onReset,
   onProfileChange
 }) {
@@ -268,6 +278,16 @@ export default function PowerBiDashboard({
   const [filterError, setFilterError] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [reportSearch, setReportSearch] = useState('');
+  const [exportError, setExportError] = useState('');
+  const [savedReports, setSavedReports] = useState([]);
+  const [savedReportsError, setSavedReportsError] = useState('');
+  const [savedReportsLoading, setSavedReportsLoading] = useState(false);
+  const [savedReportBusy, setSavedReportBusy] = useState(false);
+  const [showSavedReports, setShowSavedReports] = useState(false);
+  const [showSaveReport, setShowSaveReport] = useState(false);
+  const [savedReportTitle, setSavedReportTitle] = useState('');
+  const [selectedSavedReport, setSelectedSavedReport] = useState(null);
+  const hasPremiumFeatures = ['pro', 'business'].includes(plan);
 
   const [forecastDateColumn, setForecastDateColumn] = useState(
     dateColumns[0]?.name || ''
@@ -279,6 +299,46 @@ export default function PowerBiDashboard({
   const [forecastResult, setForecastResult] = useState(null);
   const [forecastError, setForecastError] = useState('');
   const [forecastLoading, setForecastLoading] = useState(false);
+  const [automlTask, setAutoMLTask] = useState('regression');
+  const [automlTarget, setAutoMLTarget] = useState(
+    numericColumns[0]?.name || columns[0]?.name || ''
+  );
+  const [automlResult, setAutoMLResult] = useState(null);
+  const [automlError, setAutoMLError] = useState('');
+  const [automlLoading, setAutoMLLoading] = useState(false);
+
+  useEffect(() => {
+    if (!hasPremiumFeatures) {
+      setSavedReports([]);
+      return undefined;
+    }
+
+    let active = true;
+    setSavedReportsLoading(true);
+    getSavedReports()
+      .then((reports) => {
+        if (active) {
+          setSavedReports(Array.isArray(reports) ? reports : []);
+          setSavedReportsError('');
+        }
+      })
+      .catch((error) => {
+        if (active) setSavedReportsError(error.message);
+      })
+      .finally(() => {
+        if (active) setSavedReportsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [hasPremiumFeatures]);
+
+  useEffect(() => {
+    if (!['pro', 'business'].includes(plan) && [5, 6].includes(activePage)) {
+      setActivePage(1);
+    }
+  }, [activePage, plan]);
 
   const dateFilterColumn =
     dateColumns.find((column) => /date|time/i.test(column.name))?.name ||
@@ -493,17 +553,7 @@ export default function PowerBiDashboard({
   const forecastHistory = safeArray(forecastResult?.historical);
   const forecastValues = safeArray(forecastResult?.forecast);
 
-  const exportInsights = () => {
-    if (!visibleInsights.length) return;
-    downloadFile(
-      JSON.stringify(visibleInsights, null, 2),
-      `datalensai-insights-${profile.dataset_id || 'report'}.json`,
-      'application/json'
-    );
-  };
-
-  const exportReport = () => {
-    const report = {
+  const buildReport = () => ({
       dataset: profile.name,
       dataset_id: profile.dataset_id,
       generated_at: new Date().toISOString(),
@@ -515,23 +565,73 @@ export default function PowerBiDashboard({
       insights,
       categories: cats,
       grouped_insights: groupedInsights,
-      filters: activeFilters
-    };
+      filters: activeFilters,
+      forecast: forecastResult,
+    });
 
-    downloadFile(
-      JSON.stringify(report, null, 2),
-      `datalensai-report-${profile.dataset_id || 'export'}.json`,
-      'application/json'
-    );
+  const downloadExport = async (kind, format, payload) => {
+    setExportError('');
+    try {
+      const result = await exportDataset(profile.dataset_id, kind, format, payload);
+      downloadFile(result);
+    } catch (error) {
+      setExportError(error.message || 'Export failed.');
+    }
   };
 
-  const printReport = () => window.print();
+  const exportReport = () => downloadExport('report', 'json', buildReport());
+  const exportReportPdf = () => downloadExport('report', 'pdf', buildReport());
+  const exportInsights = () =>
+    downloadExport('insights', 'json', visibleInsights);
+  const exportInsightsCsv = () =>
+    downloadExport('insights', 'csv', visibleInsights);
+  const exportForecastCsv = () =>
+    downloadExport('forecast', 'csv', forecastValues);
+
+  const handleSaveReport = async () => {
+    const title = savedReportTitle.trim();
+    if (!title || !profile.dataset_id) return;
+    setSavedReportBusy(true);
+    setSavedReportsError('');
+    try {
+      await saveSavedReport({
+        dataset_id: profile.dataset_id,
+        title,
+        report_data: buildReport(),
+      });
+      const reports = await getSavedReports();
+      setSavedReports(Array.isArray(reports) ? reports : []);
+      setShowSaveReport(false);
+      setSavedReportTitle('');
+    } catch (error) {
+      setSavedReportsError(error.message || 'Unable to save report.');
+    } finally {
+      setSavedReportBusy(false);
+    }
+  };
+
+  const handleDeleteSavedReport = async (reportId) => {
+    setSavedReportBusy(true);
+    setSavedReportsError('');
+    try {
+      await deleteSavedReport(reportId);
+      setSavedReports((reports) => reports.filter((report) => report.id !== reportId));
+      if (selectedSavedReport?.id === reportId) setSelectedSavedReport(null);
+    } catch (error) {
+      setSavedReportsError(error.message || 'Unable to delete report.');
+    } finally {
+      setSavedReportBusy(false);
+    }
+  };
 
   const activePageInfo = pages.find((page) => page.id === activePage);
 
-  const filteredPages = pages.filter((page) =>
+  const filteredPages = pages
+    .filter((page) => datasetAvailable || ![5, 6].includes(page.id))
+    .filter((page) => plan === 'business' || plan === 'pro' || ![5, 6].includes(page.id))
+    .filter((page) =>
     page.name.toLowerCase().includes(reportSearch.toLowerCase())
-  );
+    );
 
   const chartValues = [
     ...forecastHistory.map((item) => Number(item.value)),
@@ -709,20 +809,43 @@ export default function PowerBiDashboard({
         <div className="dl-no-print" style={{
           display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap'
         }}>
-          <button
-            type="button"
-            onClick={exportReport}
-            style={{ ...styles.button, background: 'var(--accent-soft,rgba(99,102,241,.1))', color: 'var(--text-primary)' }}
-          >
-            <Download size={14} /> Export Report
-          </button>
-          <button
-            type="button"
-            onClick={printReport}
-            style={{ ...styles.button, background: 'linear-gradient(120deg,#6366f1,#8b5cf6)', color: '#fff', border: 0 }}
-          >
-            <Printer size={14} /> Save PDF
-          </button>
+          {hasPremiumFeatures ? (
+            <>
+              <button
+                type="button"
+                onClick={exportReport}
+                style={{ ...styles.button, background: 'var(--accent-soft,rgba(99,102,241,.1))', color: 'var(--text-primary)' }}
+              >
+                <Download size={14} /> Export JSON
+              </button>
+              <button
+                type="button"
+                onClick={exportReportPdf}
+                style={{ ...styles.button, background: 'var(--accent-soft,rgba(99,102,241,.1))', color: 'var(--text-primary)' }}
+              >
+                <FileText size={14} /> Export PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSavedReportTitle(`${profile.name || 'Dataset'} report`);
+                  setShowSaveReport(true);
+                }}
+                style={{ ...styles.button, background: 'var(--accent-soft,rgba(99,102,241,.1))', color: 'var(--text-primary)' }}
+              >
+                Save report
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSavedReports(true)}
+                style={{ ...styles.button, background: 'transparent', color: 'var(--text-primary)' }}
+              >
+                Saved reports
+              </button>
+            </>
+          ) : (
+            <span style={styles.muted}>Exports and saved reports are available with Pro.</span>
+          )}
           <button
             type="button"
             onClick={onReset}
@@ -732,6 +855,7 @@ export default function PowerBiDashboard({
           </button>
         </div>
       </div>
+      {exportError && <p role="alert" style={{ color: C.red }}>{exportError}</p>}
 
       {/* Dataset schema */}
       <div style={{
@@ -757,8 +881,67 @@ export default function PowerBiDashboard({
         {!columns.length && <span style={styles.muted}>No column metadata available.</span>}
       </div>
 
+      {plan === 'business' && datasetAvailable && (
+        <section style={styles.card}>
+          <SectionTitle
+            title="Business model lab"
+            subtitle="Business-only model training runs against this uploaded dataset."
+            icon={Brain}
+          />
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'end' }}>
+            <label className="dl-control">
+              Task
+              <select
+                style={styles.input}
+                value={automlTask}
+                onChange={(event) => setAutoMLTask(event.target.value)}
+              >
+                <option value="regression">Regression</option>
+                <option value="classification">Classification</option>
+                <option value="clustering">Clustering</option>
+              </select>
+            </label>
+            {automlTask !== 'clustering' && (
+              <label className="dl-control">
+                Target field
+                <select
+                  style={styles.input}
+                  value={automlTarget}
+                  onChange={(event) => setAutoMLTarget(event.target.value)}
+                >
+                  {columns.map((column) => (
+                    <option key={column.name} value={column.name}>{column.name}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <button
+              type="button"
+              disabled={automlLoading || (automlTask !== 'clustering' && !automlTarget)}
+              onClick={runBusinessModel}
+              style={{ ...styles.button, background: 'var(--accent)', color: '#fff' }}
+            >
+              {automlLoading ? 'Training…' : 'Train model'}
+            </button>
+          </div>
+          {automlError && <p role="alert" style={{ color: C.red, marginTop: 12 }}>{automlError}</p>}
+          {automlResult && (
+            <pre style={{
+              marginTop: 14,
+              padding: 12,
+              borderRadius: 9,
+              background: 'var(--surface-warm, #f6f5f2)',
+              overflowX: 'auto',
+              fontSize: 12,
+            }}>
+              {JSON.stringify(automlResult, null, 2)}
+            </pre>
+          )}
+        </section>
+      )}
+
       {/* Filter panel */}
-      <div style={styles.card}>
+      {datasetAvailable && <div style={styles.card}>
         <div style={{
           display: 'flex', justifyContent: 'space-between',
           alignItems: 'center', gap: 10, flexWrap: 'wrap'
@@ -865,7 +1048,7 @@ export default function PowerBiDashboard({
             {filterError}
           </p>
         )}
-      </div>
+      </div>}
 
       {/* Report navigation and content */}
       <div className="dl-sidebar">
@@ -1624,13 +1807,15 @@ export default function PowerBiDashboard({
                         alignItems: 'center', flexWrap: 'wrap', gap: 10
                       }}>
                         <SectionTitle icon={Table2} title="Forecast Results" subtitle="Predicted values and approximate intervals" />
-                        <button
-                          type="button"
-                          onClick={() => exportCSV(forecastValues, 'datalensai-forecast.csv')}
-                          style={{ ...styles.button, background: 'transparent', color: 'var(--text-primary)' }}
-                        >
-                          <Download size={14} /> Export CSV
-                        </button>
+                        {hasPremiumFeatures && (
+                          <button
+                            type="button"
+                            onClick={exportForecastCsv}
+                            style={{ ...styles.button, background: 'transparent', color: 'var(--text-primary)' }}
+                          >
+                            <Download size={14} /> Export CSV
+                          </button>
+                        )}
                       </div>
                       <div className="dl-table-wrap">
                         <table className="dl-table">
@@ -1707,23 +1892,27 @@ export default function PowerBiDashboard({
                         ))}
                       </select>
 
-                      <button
-                        type="button"
-                        onClick={exportInsights}
-                        disabled={!visibleInsights.length}
-                        style={{ ...styles.button, background: 'transparent', color: 'var(--text-primary)' }}
-                      >
-                        <Download size={14} /> Export JSON
-                      </button>
+                      {hasPremiumFeatures && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={exportInsights}
+                            disabled={!visibleInsights.length}
+                            style={{ ...styles.button, background: 'transparent', color: 'var(--text-primary)' }}
+                          >
+                            <Download size={14} /> Export JSON
+                          </button>
 
-                      <button
-                        type="button"
-                        onClick={() => exportCSV(visibleInsights, 'datalensai-insights.csv')}
-                        disabled={!visibleInsights.length}
-                        style={{ ...styles.button, background: 'transparent', color: 'var(--text-primary)' }}
-                      >
-                        <FileText size={14} /> CSV
-                      </button>
+                          <button
+                            type="button"
+                            onClick={exportInsightsCsv}
+                            disabled={!visibleInsights.length}
+                            style={{ ...styles.button, background: 'transparent', color: 'var(--text-primary)' }}
+                          >
+                            <FileText size={14} /> CSV
+                          </button>
+                        </>
+                      )}
                     </div>
 
                     <div style={{
@@ -1791,11 +1980,17 @@ export default function PowerBiDashboard({
                   <div style={styles.card}>
                     <SectionTitle icon={Brain} title="DataLensAI Copilot" subtitle="Ask questions about your uploaded dataset" />
                     <div style={{ minHeight: 460 }}>
-                      <DataChat
-                        datasetId={profile.dataset_id}
-                        filters={activeFilters}
-                        worksheet={profile.selected_worksheet}
-                      />
+                      {datasetAvailable ? (
+                        <DataChat
+                          datasetId={profile.dataset_id}
+                          filters={activeFilters}
+                          worksheet={profile.selected_worksheet}
+                        />
+                      ) : (
+                        <p style={styles.muted}>
+                          This saved dataset snapshot is read-only. Re-upload the file to ask questions about its underlying rows.
+                        </p>
+                      )}
                     </div>
                   </div>
                 </>
@@ -1821,6 +2016,160 @@ export default function PowerBiDashboard({
               <CheckCircle2 size={13} /> Report workspace active
             </div>
           </div>
+
+          {(showSaveReport || showSavedReports) && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="saved-report-title"
+              style={{
+                position: 'fixed',
+                inset: 0,
+                zIndex: 1100,
+                background: 'rgba(0,0,0,.62)',
+                display: 'grid',
+                placeItems: 'center',
+                padding: 18,
+              }}
+            >
+              <section style={{
+                ...styles.card,
+                width: 'min(640px, 100%)',
+                maxHeight: '85vh',
+                overflowY: 'auto',
+                background: 'var(--bg-card, #fff)',
+              }}>
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 12,
+                  marginBottom: 16,
+                }}>
+                  <h2 id="saved-report-title" style={{ margin: 0, fontSize: 18 }}>
+                    {showSaveReport ? 'Save report' : 'Saved reports'}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowSaveReport(false);
+                      setShowSavedReports(false);
+                      setSelectedSavedReport(null);
+                    }}
+                    aria-label="Close saved reports"
+                    style={{ ...styles.button, background: 'transparent', color: 'var(--text-primary)' }}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+
+                {showSaveReport ? (
+                  <>
+                    <label className="dl-control">
+                      Report title
+                      <input
+                        autoFocus
+                        maxLength={160}
+                        value={savedReportTitle}
+                        onChange={(event) => setSavedReportTitle(event.target.value)}
+                        style={styles.input}
+                      />
+                    </label>
+                    <div style={{ display: 'flex', justifyContent: 'end', gap: 8, marginTop: 16 }}>
+                      <button
+                        type="button"
+                        onClick={() => setShowSaveReport(false)}
+                        style={{ ...styles.button, background: 'transparent', color: 'var(--text-primary)' }}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savedReportBusy || !savedReportTitle.trim()}
+                        onClick={handleSaveReport}
+                        style={{ ...styles.button, background: 'var(--accent)', color: '#fff' }}
+                      >
+                        {savedReportBusy ? 'Saving…' : 'Save report'}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {savedReportsLoading && <p style={styles.muted}>Loading saved reports…</p>}
+                    {!savedReportsLoading && savedReports.length === 0 && (
+                      <p style={styles.muted}>No saved reports yet. Save a report from this dashboard.</p>
+                    )}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {savedReports.map((report) => (
+                        <div
+                          key={report.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 10,
+                            border: '1px solid var(--border-glow, rgba(148,163,184,.2))',
+                            borderRadius: 10,
+                            padding: 10,
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setSelectedSavedReport(report)}
+                            style={{
+                              ...styles.button,
+                              border: 0,
+                              background: 'transparent',
+                              color: 'var(--text-primary)',
+                              justifyContent: 'start',
+                              textAlign: 'left',
+                            }}
+                          >
+                            <span>
+                              <strong>{report.title}</strong>
+                              <br />
+                              <small style={styles.muted}>
+                                {new Date(report.updated_at || report.created_at).toLocaleString()}
+                              </small>
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savedReportBusy}
+                            onClick={() => handleDeleteSavedReport(report.id)}
+                            aria-label={`Delete ${report.title}`}
+                            style={{ ...styles.button, background: 'transparent', color: C.red }}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                    {selectedSavedReport && (
+                      <pre style={{
+                        marginTop: 14,
+                        padding: 12,
+                        borderRadius: 9,
+                        background: 'var(--accent-soft, rgba(99,102,241,.08))',
+                        maxHeight: 280,
+                        overflow: 'auto',
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-word',
+                        fontSize: 11,
+                      }}>
+                        {JSON.stringify(selectedSavedReport.report_data, null, 2)}
+                      </pre>
+                    )}
+                  </>
+                )}
+                {savedReportsError && (
+                  <p role="alert" style={{ color: C.red, marginBottom: 0 }}>
+                    {savedReportsError}
+                  </p>
+                )}
+              </section>
+            </div>
+          )}
         </main>
       </div>
     </div>

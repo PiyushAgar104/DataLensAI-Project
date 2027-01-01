@@ -22,9 +22,25 @@ def clear_datasets():
 
 
 def upload(filename="sales.csv", content=b"category,amount\nA,10\nB,20\n"):
+    mime_types = {
+        ".csv": "text/csv",
+        ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ".xls": "application/vnd.ms-excel",
+        ".json": "application/json",
+        ".pdf": "application/pdf",
+        ".txt": "text/plain",
+    }
+    from pathlib import Path
+
     return client.post(
         "/api/datasets/upload",
-        files={"file": (filename, content, "text/csv")},
+        files={
+            "file": (
+                filename,
+                content,
+                mime_types.get(Path(filename).suffix.lower(), "application/octet-stream"),
+            )
+        },
     )
 
 
@@ -54,6 +70,7 @@ def test_upload_without_login_profiles_actual_values():
     profile = response.json()
     assert profile["rows"] == 3
     assert profile["columns_count"] == 3
+    assert profile["validation_status"] == "Valid"
     assert profile["numeric_summaries"]["amount"]["sum"] == 60
     assert profile["categorical_summaries"]["category"][0]["label"] == "A"
     assert profile["dataset_id"] in main_module.datasets
@@ -122,7 +139,8 @@ def test_profile_filters_are_applied_to_uploaded_rows():
     assert filtered.json()["numeric_summaries"]["Revenue"]["sum"] == 300
 
 
-def test_utf8_bom_mixed_dates_and_copilot_use_uploaded_data():
+def test_utf8_bom_mixed_dates_and_copilot_use_uploaded_data(monkeypatch):
+    monkeypatch.setattr(main_module, "_require_feature", lambda *_args: None)
     dataset = (
         b"\xef\xbb\xbforder_id,revenue,order_date\n"
         b"1,10,2025-01-02\n"
@@ -161,10 +179,12 @@ def test_missing_values_duplicates_and_grouped_metrics_are_real():
     assert profile["business_metrics"]["profit_total"] == 50
     assert profile["business_metrics"]["unique_customers"] == 2
     assert profile["grouped_summaries"]["Product"]["Revenue"][0]["label"] == "A"
+    assert profile["validation_status"] == "Valid with Warnings"
     assert any("2 missing cells" in warning for warning in profile["warnings"])
 
 
-def test_copilot_answers_from_current_dataset_and_returns_evidence():
+def test_copilot_answers_from_current_dataset_and_returns_evidence(monkeypatch):
+    monkeypatch.setattr(main_module, "_require_feature", lambda *_args: None)
     response = upload(
         "sales.csv",
         b"order_id,revenue,profit,product,region,date\n"
@@ -184,7 +204,8 @@ def test_copilot_answers_from_current_dataset_and_returns_evidence():
     assert leader.json()["evidence"]
 
 
-def test_forecast_uses_uploaded_dataset():
+def test_forecast_uses_uploaded_dataset(monkeypatch):
+    monkeypatch.setattr(main_module, "_require_feature", lambda *_args: None)
     response = upload(
         "trend.csv",
         b"date,revenue\n2024-01-01,10\n2024-02-01,20\n2024-03-01,30\n2024-04-01,40\n",
@@ -219,13 +240,29 @@ def test_separate_uploads_have_distinct_isolated_profiles():
         ("empty.csv", b"", "empty"),
         ("header_only.csv", b"order_id,revenue\n", "no non-empty data"),
         ("invalid.txt", b"not a dataset", "Unsupported file type"),
+        ("random.csv", b"this is not tabular text\n", "no non-empty data"),
+        (
+            "random_lines.csv",
+            b"this is random text without any data\nthis is more random text without data\n",
+            "unstructured text",
+        ),
+        ("fake.xlsx", b"category,amount\nA,10\n", "not a valid xlsx"),
+        ("broken.csv", b"a,b\n1,2,3\n", "inconsistent column counts"),
+        ("bad_quotes.csv", b"name,amount\n\"Alice,10\n", "malformed"),
+        ("mixed_delimiters.csv", b"name,amount\nAlice;10\n", "inconsistent column counts"),
+        ("binary.csv", b"\xff\xfe\x00\x01", "UTF-8"),
+        ("blank_header.csv", b",amount\nA,10\n", "blank column name"),
+        ("duplicate_header.csv", b"Name,name\nA,B\n", "duplicate column names"),
+        ("corrupt.xlsx", b"PK\x03\x04broken", "corrupted"),
     ],
 )
 def test_invalid_uploads_return_clear_validation_errors(filename, content, message):
     response = upload(filename, content)
 
     assert response.status_code == 422
-    assert message.lower() in response.json()["detail"].lower()
+    detail = response.json()["detail"]
+    assert detail["validation_status"] == "Invalid"
+    assert message.lower() in detail["message"].lower()
     assert not main_module.datasets
 
 
@@ -235,7 +272,8 @@ def test_upload_rejects_files_over_configured_limit(monkeypatch):
     response = upload("large.csv", b"column\n123456789\n")
 
     assert response.status_code == 413
-    assert "configured file size limit" in response.json()["detail"]
+    assert response.json()["detail"]["validation_status"] == "Invalid"
+    assert "configured file size limit" in response.json()["detail"]["message"]
     assert not main_module.datasets
 
 
@@ -246,8 +284,88 @@ def test_upload_rejects_mismatched_mime_type_and_workbook_contents():
     )
 
     assert response.status_code == 422
-    assert "does not match" in response.json()["detail"]
+    assert response.json()["detail"]["validation_status"] == "Invalid"
+    assert "does not match" in response.json()["detail"]["message"]
     assert not main_module.datasets
+
+
+def test_upload_requires_a_recognized_mime_type_even_when_extension_looks_valid():
+    response = client.post(
+        "/api/datasets/upload",
+        files={"file": ("sales.csv", b"category,amount\nA,10\n", "application/octet-stream")},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["validation_status"] == "Invalid"
+    assert not main_module.datasets
+
+
+def test_upload_enforces_parser_cell_limits(monkeypatch):
+    from app.services import ingestion
+
+    monkeypatch.setattr(ingestion, "MAX_CELLS", 4)
+    response = upload(
+        "too_many_cells.csv",
+        b"left,right\n1,2\n3,4\n",
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["validation_status"] == "Invalid"
+    assert "cell limit" in response.json()["detail"]["message"]
+    assert not main_module.datasets
+
+
+@pytest.mark.parametrize(
+    ("columns", "expected_message"),
+    [
+        ([None, "amount"], "missing or blank column name"),
+        (["Name", "name"], "duplicate column names"),
+    ],
+)
+def test_excel_upload_rejects_missing_or_duplicate_headers(columns, expected_message):
+    workbook = BytesIO()
+    with pd.ExcelWriter(workbook, engine="openpyxl") as writer:
+        pd.DataFrame([["A", 10]], columns=columns).to_excel(
+            writer, index=False, header=True,
+        )
+
+    response = client.post(
+        "/api/datasets/upload",
+        files={
+            "file": (
+                "headers.xlsx",
+                workbook.getvalue(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"]["validation_status"] == "Invalid"
+    assert expected_message in response.json()["detail"]["message"]
+    assert not main_module.datasets
+
+
+def test_quality_problems_are_warnings_and_source_frame_is_not_rewritten():
+    content = (
+        b"sale_date,revenue,empty_column,notes\n"
+        b"2024-01-01,10,,first\n"
+        b"not-a-date,invalid,,\n"
+        b"2024-01-01,10,,first\n"
+    )
+
+    response = upload("quality_issues.csv", content)
+
+    assert response.status_code == 200
+    profile = response.json()
+    assert profile["validation_status"] == "Valid with Warnings"
+    assert profile["duplicate_rows"] == 1
+    assert any("Column 'sale_date'" in warning and "dates" in warning for warning in profile["warnings"])
+    assert any("Column 'revenue'" in warning and "numbers" in warning for warning in profile["warnings"])
+    assert any("empty_column" in warning and "empty" in warning for warning in profile["warnings"])
+    source_frame = main_module.datasets[profile["dataset_id"]]["frame"]
+    assert source_frame.iloc[1]["sale_date"] == "not-a-date"
+    assert source_frame.iloc[1]["revenue"] == "invalid"
 
 
 def test_expired_or_unknown_dataset_is_unavailable(monkeypatch):
@@ -294,6 +412,7 @@ def test_optional_pdf_dependency_returns_service_unavailable(monkeypatch):
 
 
 def test_optional_automl_dependency_returns_service_unavailable(monkeypatch):
+    monkeypatch.setattr(main_module, "_require_feature", lambda *_args: None)
     uploaded = upload("ml.csv", b"feature,target\n1,10\n2,20\n")
     dataset_id = uploaded.json()["dataset_id"]
     original_import = builtins.__import__
@@ -313,7 +432,8 @@ def test_optional_automl_dependency_returns_service_unavailable(monkeypatch):
     assert "optional scikit-learn dependency" in response.json()["detail"]
 
 
-def test_automl_remains_available_with_optional_dependencies_installed():
+def test_automl_remains_available_with_optional_dependencies_installed(monkeypatch):
+    monkeypatch.setattr(main_module, "_require_feature", lambda *_args: None)
     pytest.importorskip("sklearn")
     rows = "\n".join(f"{value},{value * 3 + 2}" for value in range(1, 21))
     uploaded = upload("ml.csv", f"feature,target\n{rows}\n".encode())

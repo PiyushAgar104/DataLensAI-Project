@@ -41,10 +41,15 @@ def _detect_type(series: pd.Series) -> str:
 def _clean_frame(frame: pd.DataFrame) -> pd.DataFrame:
     cleaned = frame.copy()
     cleaned.columns = [str(column).strip() or f"column_{index + 1}" for index, column in enumerate(cleaned.columns)]
-    cleaned = cleaned.replace(r"^\s*$", np.nan, regex=True)
     for column in cleaned.columns:
         if cleaned[column].dtype == "object":
-            cleaned[column] = cleaned[column].map(lambda value: value.strip() if isinstance(value, str) else value)
+            cleaned[column] = cleaned[column].map(
+                lambda value: np.nan
+                if isinstance(value, str) and not value.strip()
+                else value.strip()
+                if isinstance(value, str)
+                else value
+            )
     return cleaned
 
 
@@ -168,6 +173,32 @@ def profile_frame(dataset_id: str, name: str, frame: pd.DataFrame) -> DatasetPro
         warnings.append(f"{missing_cells} missing cells detected.")
     if duplicate_rows:
         warnings.append(f"{duplicate_rows} duplicate rows detected.")
+    for column in frame.columns:
+        series = frame[column]
+        if series.isna().all():
+            warnings.append(f"Column '{column}' is empty.")
+        values = series.dropna()
+        if values.empty:
+            continue
+        if re.search(r"date|time", str(column), re.I):
+            parsed_dates = pd.to_datetime(values, format="mixed", errors="coerce")
+            invalid_count = int(parsed_dates.isna().sum())
+            if invalid_count:
+                warnings.append(
+                    f"Column '{column}' contains {invalid_count} value(s) that could not be parsed as dates."
+                )
+        else:
+            parsed_numbers = pd.to_numeric(values, errors="coerce")
+            invalid_count = int(parsed_numbers.isna().sum())
+            numeric_name = re.search(
+                r"amount|price|cost|revenue|sales|profit|quantity|units?|count|total|balance|salary|age|year",
+                str(column),
+                re.I,
+            )
+            if invalid_count and (numeric_name or parsed_numbers.notna().any()):
+                warnings.append(
+                    f"Column '{column}' contains {invalid_count} value(s) that could not be parsed as numbers."
+                )
     if not numeric_columns:
         warnings.append("No numeric columns are available for numeric analytics.")
 
@@ -399,6 +430,7 @@ def profile_frame(dataset_id: str, name: str, frame: pd.DataFrame) -> DatasetPro
     return DatasetProfile(
         dataset_id=dataset_id,
         name=name,
+        validation_status="Valid with Warnings" if warnings else "Valid",
         rows=rows,
         columns_count=columns_count,
         quality_score=quality_score,

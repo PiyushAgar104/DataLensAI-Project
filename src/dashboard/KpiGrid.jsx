@@ -3,12 +3,12 @@ import { motion } from 'framer-motion';
 import { ArrowUpRight, ArrowDownRight, DollarSign, Users, TrendingUp, ClipboardList, Target, ShieldCheck, Database } from 'lucide-react';
 
 const MoM_KPI_DATA = [
-  { id: 'revenue', title: 'Current Month Revenue', value: 348200, compareVal: 293300, prefix: '$', suffix: '', trend: '+18.7%', isPositive: true, sparkline: [10, 15, 12, 18, 25, 22, 30], icon: DollarSign, color: 'var(--neon-cyan)' },
-  { id: 'profit', title: 'Profit Growth %', value: 23.4, prefix: '', suffix: '%', trend: '+23.4%', isPositive: true, sparkline: [14, 15, 17, 18, 20, 22, 23.4], icon: TrendingUp, color: 'var(--neon-violet)' },
-  { id: 'customers', title: 'Customer Growth %', value: 12.1, prefix: '', suffix: '%', trend: '+12.1%', isPositive: true, sparkline: [8, 9, 9.5, 10.2, 11.0, 11.5, 12.1], icon: Users, color: 'var(--neon-cyan)' },
-  { id: 'orders', title: 'Orders Growth %', value: 28.9, prefix: '', suffix: '%', trend: '+28.9%', isPositive: true, sparkline: [15, 18, 20, 24, 25, 27, 28.9], icon: ClipboardList, color: 'var(--neon-violet)' },
-  { id: 'activeUsers', title: 'Active Sessions', value: 4829, prefix: '', suffix: '', trend: '+8.7%', isPositive: true, sparkline: [30, 32, 28, 35, 41, 46, 48.2], icon: Database, color: 'var(--neon-cyan)' },
-  { id: 'accuracy', title: 'Forecast Accuracy', value: 98.42, prefix: '', suffix: '%', trend: '+0.85%', isPositive: true, sparkline: [95, 96, 96.5, 97.2, 97.9, 98.1, 98.42], icon: ShieldCheck, color: 'var(--neon-gold)' },
+  { id: 'revenue', title: 'Current Month Revenue', value: 348200, compareVal: 293300, prefix: '$', suffix: '', trend: '+18.7%', isPositive: true, sparkline: [10, 15, 12, 18, 25, 22, 30], icon: DollarSign, color: 'var(--color-emerald)' },
+  { id: 'profit', title: 'Profit Growth %', value: 23.4, prefix: '', suffix: '%', trend: '+23.4%', isPositive: true, sparkline: [14, 15, 17, 18, 20, 22, 23.4], icon: TrendingUp, color: 'var(--color-sage)' },
+  { id: 'customers', title: 'Customer Growth %', value: 12.1, prefix: '', suffix: '%', trend: '+12.1%', isPositive: true, sparkline: [8, 9, 9.5, 10.2, 11.0, 11.5, 12.1], icon: Users, color: 'var(--color-emerald)' },
+  { id: 'orders', title: 'Orders Growth %', value: 28.9, prefix: '', suffix: '%', trend: '+28.9%', isPositive: true, sparkline: [15, 18, 20, 24, 25, 27, 28.9], icon: ClipboardList, color: 'var(--color-sage)' },
+  { id: 'activeUsers', title: 'Active Sessions', value: 4829, prefix: '', suffix: '', trend: '+8.7%', isPositive: true, sparkline: [30, 32, 28, 35, 41, 46, 48.2], icon: Database, color: 'var(--color-emerald)' },
+  { id: 'accuracy', title: 'Forecast Accuracy', value: 98.42, prefix: '', suffix: '%', trend: '+0.85%', isPositive: true, sparkline: [95, 96, 96.5, 97.2, 97.9, 98.1, 98.42], icon: ShieldCheck, color: 'var(--color-sand)' },
 ];
 
 export default function KpiGrid() {
@@ -113,10 +113,10 @@ export default function KpiGrid() {
                   gap: '2px', 
                   fontSize: '0.72rem', 
                   fontWeight: 'bold',
-                  color: kpi.isPositive ? '#047857' : '#b91c1c',
-                  background: kpi.isPositive ? 'rgba(16, 185, 129, 0.08)' : 'rgba(239, 68, 68, 0.08)',
+                  color: kpi.isPositive ? 'var(--color-emerald)' : 'var(--color-error)',
+                  background: kpi.isPositive ? 'var(--color-emerald-soft)' : 'var(--color-error-soft)',
                   padding: '2px 6px',
-                  border: `1px solid ${kpi.isPositive ? 'rgba(16,185,129,0.15)' : 'rgba(239,68,68,0.15)'}`,
+                  border: `1px solid ${kpi.isPositive ? 'var(--color-emerald-soft)' : 'var(--color-error-soft)'}`,
                   borderRadius: '4px'
                 }}
               >

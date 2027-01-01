@@ -78,9 +78,9 @@ function normalizeProfile(profile) {
           value: `${item.percentage}%`,
           pct: item.percentage,
           color: [
-            'var(--neon-cyan)',
-            'var(--neon-violet)',
-            'var(--neon-gold)',
+            'var(--color-emerald)',
+            'var(--color-sage)',
+            'var(--color-sand)',
           ][index % 3],
         })
       )
@@ -712,7 +712,7 @@ function AppContent({ user, onLogout }) {
                 style={{
                   padding: '12px 16px',
                   margin: '12px 0',
-                  border: '1px solid #dc8b37',
+                  border: '1px solid var(--color-error)',
                   borderRadius: '10px',
                   color: 'var(--text-primary)',
                   display: 'flex',
@@ -738,7 +738,7 @@ function AppContent({ user, onLogout }) {
                 style={{
                   padding: '16px',
                   margin: '12px 0',
-                  border: '1px solid #d69b45',
+                  border: '1px solid var(--color-sand)',
                   borderRadius: '12px',
                   background: 'var(--bg-card)',
                   color: 'var(--text-primary)',
@@ -921,7 +921,7 @@ function AppContent({ user, onLogout }) {
                   position: 'fixed',
                   inset: 0,
                   zIndex: 1000,
-                  background: 'rgba(0,0,0,0.65)',
+                  background: 'rgba(36,42,39,0.65)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -1082,7 +1082,7 @@ function AppContent({ user, onLogout }) {
                             width: '100%',
                             maxWidth: '220px',
                             borderRadius: '8px',
-                            background: '#fff',
+                            background: 'var(--color-card)',
                           }}
                         />
                       </div>
@@ -1104,7 +1104,7 @@ function AppContent({ user, onLogout }) {
                             {' · '}UPI ID <strong>{paymentDetails.upi_id}</strong>
                           </p>
                         ) : (
-                          <p role="alert" style={{ color: 'var(--neon-red)' }}>
+                          <p role="alert" style={{ color: 'var(--color-error)' }}>
                             UPI checkout has not been configured by the administrator. You can’t submit a payment request yet.
                           </p>
                         )}
@@ -1166,8 +1166,8 @@ function AppContent({ user, onLogout }) {
                       Cancellation is scheduled. Your paid access remains available until the current period ends.
                     </p>
                   )}
-                  {billingMessage && <p role="status" style={{ color: 'var(--neon-emerald)' }}>{billingMessage}</p>}
-                  {billingError && <p role="alert" style={{ color: 'var(--neon-red)' }}>{billingError}</p>}
+                  {billingMessage && <p role="status" style={{ color: 'var(--color-emerald)' }}>{billingMessage}</p>}
+                  {billingError && <p role="alert" style={{ color: 'var(--color-error)' }}>{billingError}</p>}
                   {billingHistoryError && (
                     <p role="alert" style={{ color: 'var(--text-secondary)' }}>
                       Billing history unavailable: {billingHistoryError}

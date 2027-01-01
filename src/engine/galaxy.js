@@ -246,7 +246,7 @@ export class GalaxyGenerator {
                 opacity: 0.32
             });
             const lineMat2 = new THREE.LineBasicMaterial({
-                color: 0x06b6d4, // accent cyan secondary vein
+                color: 0xb7c99a,
                 transparent: true,
                 opacity: 0.16
             });
@@ -657,7 +657,7 @@ export class GalaxyGenerator {
         const ctx = canvas.getContext('2d');
         const grad = ctx.createRadialGradient(8, 8, 0, 8, 8, 8);
         grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-        grad.addColorStop(0.3, 'rgba(139, 92, 246, 0.8)');
+        grad.addColorStop(0.3, 'rgba(183, 201, 154, 0.8)');
         grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, 16, 16);
@@ -740,7 +740,7 @@ export class GalaxyGenerator {
         ctx.fillRect(244, 8, 4, 14);
 
         ctx.font = 'bold 15px "Orbitron", monospace';
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = '#FFFEFB';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(text.toUpperCase(), 128, 32);

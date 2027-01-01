@@ -125,7 +125,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ctx.fillText("CRITICAL CAPACITY THRESHOLD (80%)", 15, h * 0.2 - 6);
 
         // Draw Active Real-Time CPU load wave (Emerald green / Cyan)
-        ctx.strokeStyle = '#06b6d4'; // Cyan
+        ctx.strokeStyle = '#28765B';
         ctx.lineWidth = 3;
         ctx.beginPath();
         for (let x = 0; x < w * 0.6; x++) {
@@ -136,8 +136,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         ctx.stroke();
 
-        // Draw 24h ARIMA Predictive curves (Electric violet dotted)
-        ctx.strokeStyle = '#8b5cf6'; // Violet
+        // Draw the forecast using a supporting sage accent.
+        ctx.strokeStyle = '#B7C99A';
         ctx.lineWidth = 2.5;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
@@ -153,7 +153,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ctx.setLineDash([]); // reset
 
         // Label prediction join
-        ctx.fillStyle = '#8b5cf6';
+        ctx.fillStyle = '#B7C99A';
         ctx.beginPath();
         ctx.arc(startX, h * 0.6 + Math.sin(startX * 0.03 + time) * 20 * multiplier + Math.cos(startX * 0.08 - time * 0.5) * 8 * multiplier, 4, 0, Math.PI * 2);
         ctx.fill();

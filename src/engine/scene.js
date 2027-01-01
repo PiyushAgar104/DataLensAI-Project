@@ -109,7 +109,7 @@ export class SceneManager {
         const ctx = canvas.getContext('2d');
         const grad = ctx.createRadialGradient(8, 8, 0, 8, 8, 8);
         grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-        grad.addColorStop(0.4, 'rgba(139, 92, 246, 0.6)');
+        grad.addColorStop(0.4, 'rgba(183, 201, 154, 0.6)');
         grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, 16, 16);

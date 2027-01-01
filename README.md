@@ -29,7 +29,7 @@ Frontend values are compiled into the browser bundle. Configure them in local `.
 | `DATASET_TTL_SECONDS` | Backend, runtime | No | Non-secret | Optional per backend environment; temporary in-memory dataset lifetime, default one hour. Serverless memory is not durable across instance restarts. |
 | `SUPABASE_URL` | Backend, runtime | Recommended | Public | Set in each Vercel backend environment to the intended Supabase project. The code has a repository default, so an unset value does not select an isolated Preview project automatically. |
 | `SUPABASE_ANON_KEY` | Backend, runtime | Recommended | Public/publishable | Set alongside `SUPABASE_URL` in each backend environment. The code has a repository default; this is the user-scoped public key, not an admin secret. |
-| `SUPABASE_SERVICE_ROLE_KEY` | Backend, runtime | Required for payment/admin/private-storage operations | Secret | Backend environment only, separately configured for Preview/Production. Required for private payment evidence, admin decisions, subscription activation, and invoice operations. Never expose to the frontend or commit it. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Backend, runtime | Required for payment/admin/private-storage operations and enabled AI chat metering | Secret | Backend environment only, separately configured for Preview/Production. Required for private payment evidence, admin decisions, subscription activation, invoices, and the AI chat usage reservation RPC. Never expose to the frontend or commit it. |
 | `UPI_ID` | Backend, runtime | Required to accept manual UPI requests | Public checkout detail | Configure only in environments accepting payments; shown to customers as payment instructions. |
 | `UPI_PAYEE_NAME` | Backend, runtime | Required to accept manual UPI requests | Public checkout detail | Configure with the intended UPI account in each payment-enabled environment. |
 | `UPI_QR_IMAGE_URL` | Backend, runtime | No | Public image URL | Optional; public QR image override. When empty, the app uses the repository's existing PhonePe QR asset. |
@@ -39,11 +39,21 @@ Frontend values are compiled into the browser bundle. Configure them in local `.
 | `INVOICE_SELLER_EMAIL` | Backend, runtime | No | Business information | Optional issuer contact in invoice-enabled environments. |
 | `INVOICE_GSTIN` | Backend, runtime | No | Business information | Optional invoice reference; GST calculation/tax invoices are not implemented. |
 | `INVOICE_SAC_CODE` | Backend, runtime | No | Business information | Optional invoice service reference. |
-| AI provider/model/key variables | Backend, runtime | Not defined yet | Provider key must be secret | No LLM SDK/provider configuration exists in this repository. Select a provider before adding provider-specific variable names; any key must be backend-only and configured separately for the selected Vercel environments, never as `VITE_*`. |
+| `AI_CHAT_COMPLETIONS_URL` | Backend, runtime | No | Endpoint configuration | Optional HTTPS OpenAI-compatible chat-completions endpoint. Configure only in backend environments that should call an AI provider; never put it in `VITE_*`. |
+| `AI_API_KEY` | Backend, runtime | No | Secret | Optional provider credential, backend environment only. Leave unset to keep generated responses disabled. |
+| `AI_MODEL` | Backend, runtime | No | Non-secret | Provider model identifier; required with the endpoint and key to enable provider calls. |
+| `AI_CHAT_MONTHLY_CAP_PRO` | Backend, runtime | No | Non-secret | Separate monthly Pro chat-request cap, default `0` (disabled), maximum `1000`. This does not change analysis quotas. |
+| `AI_CHAT_MONTHLY_CAP_BUSINESS` | Backend, runtime | No | Non-secret | Separate monthly Business chat-request cap, default `0` (disabled), maximum `1000`. This does not change analysis quotas. |
 
 Copy `.env.example` and `backend/.env.example` to local environment files. The frontend Supabase values are public client configuration. Keep `SUPABASE_SERVICE_ROLE_KEY` exclusively in the backend/deployment secret store. No populated local `.env` file is tracked; the example files contain configuration names and placeholders only.
 
-The current Dataset Q&A endpoint uses deterministic calculations over the selected uploaded dataset; it is not an LLM. The current conversation exists only in the open frontend session, and uploaded rows are held in a temporary backend cache. Account history stores sanitized profile snapshots, not rows. Generated AI is intentionally deferred until a provider and separate monthly Pro/Business response caps are approved; do not add provider calls or represent Dataset Q&A as generative AI before then.
+Dataset Q&A always returns server-calculated answers and evidence from the selected, user-owned upload. Follow-up calculations use a short server-held conversation context tied to that dataset, worksheet, and filter set; client-submitted prior answers/evidence are not treated as authoritative. This context is temporary and expires with the dataset cache; it is not persisted to the account or database. Optional generated explanations use a provider-independent HTTPS OpenAI-compatible chat-completions endpoint configured only on the backend. The LLM receives bounded aggregate statistics, calculated evidence, and selected category labels—not raw row samples; its narrative is separate from the authoritative calculations and is rejected if it includes numeric claims. Avoid sensitive datasets unless the configured provider is approved for them. Provider calls remain disabled unless the endpoint, key, model, positive plan-specific monthly cap, service-role key, and AI usage migration are all configured. A provider call consumes one reserved chat request before it is sent; failures do not refund that request. The monthly AI cap is separate from the Free/Pro/Business analysis quota and is capped at 1,000 per plan. No AI key is committed or included in frontend bundles. Uploaded rows are held in a temporary backend cache, while account history stores sanitized profile snapshots rather than rows.
+
+## Authentication and email delivery
+
+The backend rejects protected API requests unless Supabase returns a confirmed-email timestamp. Keep Supabase email confirmation enabled; the frontend provides a resend action with a local cooldown, while Supabase's own email provider limits remain authoritative. Password-reset emails request a same-origin `/?auth=recovery` callback. The shared Supabase client must emit a `PASSWORD_RECOVERY` event with a valid session before the password-update form is enabled; expired or invalid links show a request-new-link path.
+
+In the Supabase project, configure the Site URL and allowlist exact local and deployed frontend origins used for signup, verification, Google OAuth, and password recovery. Ensure reset templates use Supabase's confirmation URL rather than a hard-coded redirect to another site. Vite public Supabase variables are embedded at build time. In Vercel, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to the **Production** environment for production (and separately to **Preview** if previews need authentication), then trigger a new deployment; changing Vercel variables does not rewrite an already-built bundle. Without them, the public landing page remains available, while sign-in and recovery show a configuration diagnostic. Supabase Auth Site URL and Redirect URLs must include the exact deployed app origin so signup, OAuth, and recovery return to the same deployment. In Supabase Auth email settings, enable confirmation, configure the email templates and sender, and use the project's supported custom SMTP configuration for reliable delivery (for example, an organization-approved SMTP provider). Verify sender-domain ownership and publish the provider's SPF/DKIM records; add DMARC according to the organization's email policy. Review Supabase/provider sending limits and abuse protections. Do not put SMTP credentials in Vite variables or this repository. No production Vercel environment, Supabase settings, SMTP settings, templates, allowlists, or provider logs were accessed or changed from this workspace.
 
 ## Database deployment
 
@@ -52,8 +62,11 @@ Use the Supabase SQL Editor for the linked project and apply the following files
 1. `supabase/migrations/20270101000000_subscription_billing.sql`
 2. `supabase/migrations/20270101000001_persistent_reports_and_invoices.sql`
 3. `supabase/migrations/20270101000002_manual_upi_payments.sql`
+4. `supabase/migrations/20270101000003_ai_chat_usage.sql` (only if enabling generated chat)
 
 The third migration creates the private payment-evidence bucket, user-scoped manual UPI payment records, unique normalized UTR enforcement, atomic admin decision/subscription activation and invoice creation, and removes obsolete gateway RPCs and fields. These migrations have not been applied to a live Supabase project from this workspace. Back up the project and inspect its existing migration state before applying them; do not rerun SQL migrations that have already been applied.
+
+The fourth migration adds private, per-user UTC-month AI chat request counts and a service-role-only atomic reservation RPC. Do not apply it to production as part of this code change. To enable provider calls in an environment, apply the migration to that environment first, then configure the HTTPS endpoint, API key, model, positive plan-specific caps, and Supabase service-role key in the backend/Vercel environment. Keep both caps at `0` until the provider, budget, and desired monthly limits have been reviewed. The authenticated plan gate remains Pro/Business only; a Free account cannot call the chat endpoint.
 
 Monthly analysis limits are enforced by Supabase database functions using UTC calendar months: Free 5, Pro 100, Business 500. The same dataset counts once per user per UTC month; quota resets at the UTC month boundary. Pro includes calculated dataset insights and deterministic Q&A, forecasting, dataset history, saved reports, and exports. Business includes those features plus Business analytics.
 
@@ -80,6 +93,7 @@ Run the backend and frontend checks from the repository root:
 ```powershell
 python -m pytest backend\tests -q
 npm run test:usage
+npm run test:auth
 npm run build
 git diff --check
 ```

@@ -30,6 +30,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.config import settings
 from app.schemas import (
+    AIChatStatusResponse,
     AutoMLRequest,
     ChatRequest,
     ChatResponse,
@@ -39,6 +40,14 @@ from app.schemas import (
     ForecastRequest,
     SavedReportRequest,
     UpiPaymentDecision,
+)
+from app.services.ai_chat import (
+    AIProviderError,
+    build_data_context,
+    chart_recommendation,
+    generate_explanation,
+    monthly_cap_for_plan,
+    provider_configuration_error,
 )
 from app.services.analyst import answer_question
 from app.services.documents import (
@@ -242,7 +251,7 @@ def _remove_payment_evidence(object_path: str | None) -> None:
         _supabase_storage_request(object_path, "DELETE")
 
 
-def _require_feature(user: dict[str, Any], feature: str) -> None:
+def _require_feature(user: dict[str, Any], feature: str) -> dict[str, Any]:
     usage = _normalize_rpc_result(_supabase_request(
         "/rest/v1/rpc/datalensai_get_usage",
         user["access_token"],
@@ -264,6 +273,78 @@ def _require_feature(user: dict[str, Any], feature: str) -> None:
             detail=f"{feature.replace('_', ' ').capitalize()} requires "
             f"{'Business' if feature == 'business_analytics' else 'Pro'} or higher.",
         )
+    return usage
+
+
+def _ai_chat_usage_rpc(
+    user_id: str,
+    reserve: bool,
+) -> dict[str, Any]:
+    result = _supabase_admin_request(
+        "/rest/v1/rpc/datalensai_ai_chat_usage",
+        method="POST",
+        payload={
+            "p_user_id": user_id,
+            "p_pro_monthly_cap": settings.ai_chat_monthly_cap_pro,
+            "p_business_monthly_cap": settings.ai_chat_monthly_cap_business,
+            "p_reserve": reserve,
+        },
+    )
+    return _normalize_rpc_result(result)
+
+
+def _ai_chat_status(
+    user: dict[str, Any],
+    plan: str,
+) -> dict[str, Any]:
+    cap = monthly_cap_for_plan(plan)
+    if provider_configuration_error():
+        return {
+            "enabled": False,
+            "reason": "provider_not_configured",
+            "plan": plan,
+            "limit": cap,
+        }
+    if cap <= 0:
+        return {
+            "enabled": False,
+            "reason": "monthly_cap_not_configured",
+            "plan": plan,
+            "limit": cap,
+        }
+    if not settings.supabase_service_role_key.strip():
+        return {
+            "enabled": False,
+            "reason": "usage_meter_not_configured",
+            "plan": plan,
+            "limit": cap,
+        }
+
+    try:
+        result = _ai_chat_usage_rpc(user["id"], reserve=False)
+    except HTTPException as exc:
+        logger.warning("AI chat usage metering unavailable (HTTP %s).", exc.status_code)
+        return {
+            "enabled": False,
+            "reason": "usage_meter_not_configured",
+            "plan": plan,
+            "limit": cap,
+        }
+
+    result_plan = result.get("plan", plan)
+    result_cap = int(result.get("limit", cap))
+    result_used = int(result.get("used", 0))
+    result_remaining = int(result.get("remaining", max(result_cap - result_used, 0)))
+    allowed = bool(result.get("allowed"))
+    return {
+        "enabled": allowed,
+        "reason": None if allowed else "limit_reached",
+        "plan": result_plan,
+        "used": result_used,
+        "limit": result_cap,
+        "remaining": result_remaining,
+        "resets_at": result.get("resets_at"),
+    }
 
 
 def _require_owned_history(user: dict[str, Any], dataset_id: str) -> str:
@@ -364,6 +445,11 @@ def get_current_user(
         raise HTTPException(
             status_code=401,
             detail="Unable to verify your account. Please log in again.",
+        )
+    if not user.get("email_confirmed_at") and not user.get("confirmed_at"):
+        raise HTTPException(
+            status_code=403,
+            detail="Please verify your email address before using DataLensAI.",
         )
 
     return {
@@ -1243,6 +1329,17 @@ def dataset_profile(
 # AI DATA CHAT
 # ---------------------------------------------------------
 
+@app.get(
+    "/api/account/ai-chat-status",
+    response_model=AIChatStatusResponse,
+)
+def account_ai_chat_status(
+    user: dict[str, Any] = Depends(get_current_user),
+) -> AIChatStatusResponse:
+    usage = _require_feature(user, "ai_insights")
+    return AIChatStatusResponse(**_ai_chat_status(user, usage.get("plan", "free")))
+
+
 @app.post(
     "/api/datasets/{dataset_id}/chat",
     response_model=ChatResponse,
@@ -1253,24 +1350,132 @@ def dataset_chat(
     user: dict[str, Any] = Depends(get_current_user),
 ) -> ChatResponse:
     try:
-        frame, _, _ = _get_worksheet_frame(
+        frame, selected_worksheet, _ = _get_worksheet_frame(
             dataset_id,
             user["id"],
             request.worksheet,
         )
 
-        _require_feature(user, "ai_insights")
+        usage = _require_feature(user, "ai_insights")
         frame = _apply_filters(
             frame,
             request.filters,
         )
 
+        dataset_record = datasets[dataset_id]
+        chat_context = dataset_record.get("_chat_context")
+        if (
+            isinstance(chat_context, dict)
+            and chat_context.get("worksheet") == selected_worksheet
+            and chat_context.get("filters") == request.filters
+            and isinstance(chat_context.get("messages"), list)
+        ):
+            prior_history = copy.deepcopy(chat_context["messages"])
+        else:
+            prior_history = []
+
         answer = answer_question(
             frame,
             request.question,
-            request.history,
+            prior_history,
         )
+        answer["chart_recommendation"] = chart_recommendation(frame)
+        dataset_record["_chat_context"] = {
+            "worksheet": selected_worksheet,
+            "filters": copy.deepcopy(request.filters),
+            "messages": (
+                prior_history
+                + [
+                    {"sender": "user", "text": request.question},
+                    {
+                        "sender": "bot",
+                        "text": answer["answer"],
+                        "evidence": copy.deepcopy(answer.get("evidence", [])),
+                    },
+                ]
+            )[-20:],
+        }
 
+        plan = usage.get("plan", "free")
+        cap = monthly_cap_for_plan(plan)
+        configuration_issue = provider_configuration_error()
+        if configuration_issue:
+            answer.update({
+                "ai_status": "disabled",
+                "ai_message": (
+                    "Generative AI is not configured on the server. "
+                    "Dataset calculations and evidence remain available."
+                ),
+                "ai_usage": {"used": None, "limit": cap, "remaining": None},
+            })
+            return ChatResponse(**answer)
+        if cap <= 0:
+            answer.update({
+                "ai_status": "disabled",
+                "ai_message": (
+                    "Generative AI is disabled until a separate monthly chat cap "
+                    "is configured for this plan."
+                ),
+                "ai_usage": {"used": None, "limit": cap, "remaining": None},
+            })
+            return ChatResponse(**answer)
+        if not settings.supabase_service_role_key.strip():
+            answer.update({
+                "ai_status": "disabled",
+                "ai_message": (
+                    "Generative AI is disabled because its server-side usage meter "
+                    "is not configured."
+                ),
+                "ai_usage": {"used": None, "limit": cap, "remaining": None},
+            })
+            return ChatResponse(**answer)
+
+        try:
+            ai_usage = _ai_chat_usage_rpc(user["id"], reserve=True)
+        except HTTPException as exc:
+            logger.warning("AI chat usage metering unavailable (HTTP %s).", exc.status_code)
+            answer.update({
+                "ai_status": "unavailable",
+                "ai_message": (
+                    "Generative AI is unavailable because its server-side usage "
+                    "meter is not ready. Dataset calculations remain available."
+                ),
+                "ai_usage": {"used": None, "limit": cap, "remaining": None},
+            })
+            return ChatResponse(**answer)
+
+        answer["ai_usage"] = {
+            "used": int(ai_usage.get("used", 0)),
+            "limit": int(ai_usage.get("limit", cap)),
+            "remaining": int(ai_usage.get("remaining", 0)),
+            "resets_at": ai_usage.get("resets_at"),
+        }
+        if not ai_usage.get("allowed"):
+            answer.update({
+                "ai_status": "limit_reached",
+                "ai_message": (
+                    "The monthly generative chat limit for this plan has been reached. "
+                    "Server-calculated answers remain available."
+                ),
+            })
+            return ChatResponse(**answer)
+
+        try:
+            answer["ai_explanation"] = generate_explanation(
+                request.question,
+                build_data_context(frame, answer),
+                prior_history,
+            )
+            answer.update({"ai_status": "available", "ai_message": None})
+        except AIProviderError as exc:
+            logger.warning("AI chat provider request failed: %s", exc)
+            answer.update({
+                "ai_status": "error",
+                "ai_message": (
+                    "The AI provider could not produce an explanation. "
+                    "Server-calculated answers remain available."
+                ),
+            })
         return ChatResponse(**answer)
 
     except ValueError as exc:

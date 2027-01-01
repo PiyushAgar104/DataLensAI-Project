@@ -74,7 +74,7 @@ export default function RealTimeMonitoring() {
     <div className="glass-card" style={{ padding: '24px', borderRadius: '12px', display: 'flex', flexDirection: 'column', gap: '16px', height: '100%' }}>
       
       {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(91,127,255,0.12)', paddingBottom: '12px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--color-emerald-soft)', paddingBottom: '12px' }}>
         <div>
           <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)', fontWeight: 'bold' }}>
             OVERWATCH // INGESTION TELEMETRY
@@ -82,44 +82,44 @@ export default function RealTimeMonitoring() {
           <h3 style={{ fontSize: '1.25rem', fontWeight: 'bold' }}>Real-Time Ingestion Logs</h3>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <span className="status-dot" style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--neon-emerald)', display: 'inline-block', animation: 'pulse-ring 2s infinite' }} />
-          <span style={{ fontSize: '0.75rem', color: 'var(--neon-emerald)', fontWeight: 'bold', fontFamily: 'var(--font-mono)' }}>LIVE CONNECTION ACTIVE</span>
+          <span className="status-dot" style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--color-emerald)', display: 'inline-block', animation: 'pulse-ring 2s infinite' }} />
+          <span style={{ fontSize: '0.75rem', color: 'var(--color-emerald)', fontWeight: 'bold', fontFamily: 'var(--font-mono)' }}>LIVE CONNECTION ACTIVE</span>
         </div>
       </div>
 
       {/* Telemetry row */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px' }}>
         
-        <div style={{ padding: '10px', background: 'rgba(255,255,255,0.4)', border: '1px solid rgba(91, 127, 255, 0.08)', borderRadius: '6px', textAlign: 'center' }}>
-          <div style={{ display: 'flex', justifyContent: 'center', gap: '4px', color: 'var(--neon-cyan)', marginBottom: '3px' }}>
+        <div style={{ padding: '10px', background: 'var(--color-card-soft)', border: '1px solid var(--color-emerald-soft)', borderRadius: '6px', textAlign: 'center' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '4px', color: 'var(--color-emerald)', marginBottom: '3px' }}>
             <Cpu size={12} />
             <span style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>CPU Load</span>
           </div>
           <div style={{ fontSize: '1.1rem', fontWeight: 'bold', fontFamily: 'var(--font-mono)' }}>{cpuLoad}%</div>
         </div>
 
-        <div style={{ padding: '10px', background: 'rgba(255,255,255,0.4)', border: '1px solid rgba(91, 127, 255, 0.08)', borderRadius: '6px', textAlign: 'center' }}>
-          <div style={{ display: 'flex', justifyContent: 'center', gap: '4px', color: 'var(--neon-gold)', marginBottom: '3px' }}>
+        <div style={{ padding: '10px', background: 'var(--color-card-soft)', border: '1px solid var(--color-emerald-soft)', borderRadius: '6px', textAlign: 'center' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '4px', color: 'var(--color-emerald)', marginBottom: '3px' }}>
             <Activity size={12} />
             <span style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>Throughput</span>
           </div>
           <div style={{ fontSize: '1.1rem', fontWeight: 'bold', fontFamily: 'var(--font-mono)' }}>{ingestionRate.toLocaleString()} <span style={{ fontSize: '0.65rem' }}>e/s</span></div>
         </div>
 
-        <div style={{ padding: '10px', background: 'rgba(255,255,255,0.4)', border: '1px solid rgba(91, 127, 255, 0.08)', borderRadius: '6px', textAlign: 'center' }}>
-          <div style={{ display: 'flex', justifyContent: 'center', gap: '4px', color: 'var(--neon-cyan)', marginBottom: '3px' }}>
+        <div style={{ padding: '10px', background: 'var(--color-card-soft)', border: '1px solid var(--color-emerald-soft)', borderRadius: '6px', textAlign: 'center' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '4px', color: 'var(--color-emerald)', marginBottom: '3px' }}>
             <Users size={12} />
             <span style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>Sessions</span>
           </div>
           <div style={{ fontSize: '1.1rem', fontWeight: 'bold', fontFamily: 'var(--font-mono)' }}>{activeUsers}</div>
         </div>
 
-        <div style={{ padding: '10px', background: 'rgba(255,255,255,0.4)', border: '1px solid rgba(91, 127, 255, 0.08)', borderRadius: '6px', textAlign: 'center' }}>
-          <div style={{ display: 'flex', justifyContent: 'center', gap: '4px', color: 'var(--neon-emerald)', marginBottom: '3px' }}>
+        <div style={{ padding: '10px', background: 'var(--color-card-soft)', border: '1px solid var(--color-emerald-soft)', borderRadius: '6px', textAlign: 'center' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '4px', color: 'var(--color-emerald)', marginBottom: '3px' }}>
             <Shield size={12} />
             <span style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>Integrity</span>
           </div>
-          <div style={{ fontSize: '1.1rem', fontWeight: 'bold', fontFamily: 'var(--font-mono)', color: 'var(--neon-emerald)' }}>99.98%</div>
+          <div style={{ fontSize: '1.1rem', fontWeight: 'bold', fontFamily: 'var(--font-mono)', color: 'var(--color-emerald)' }}>99.98%</div>
         </div>
 
       </div>
@@ -128,8 +128,8 @@ export default function RealTimeMonitoring() {
       <div 
         style={{ 
           flex: 1, 
-          background: 'rgba(255, 255, 255, 0.5)', 
-          border: '1px solid rgba(91, 127, 255, 0.12)',
+          background: 'var(--color-card-soft)',
+          border: '1px solid var(--color-emerald-soft)',
           borderRadius: '8px',
           padding: '12px',
           fontFamily: 'var(--font-mono)',
@@ -139,7 +139,7 @@ export default function RealTimeMonitoring() {
           minHeight: '160px'
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', borderBottom: '1px solid rgba(91, 127, 255, 0.08)', paddingBottom: '8px', marginBottom: '8px', color: 'var(--text-secondary)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', borderBottom: '1px solid var(--color-emerald-soft)', paddingBottom: '8px', marginBottom: '8px', color: 'var(--text-secondary)' }}>
           <Terminal size={12} />
           <span>Core Telemetry Ticker logs</span>
         </div>
@@ -147,8 +147,8 @@ export default function RealTimeMonitoring() {
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '180px' }}>
           {logs.map((log) => {
             let color = 'var(--text-secondary)';
-            if (log.type === 'success') color = '#047857';
-            else if (log.type === 'warning') color = '#dc2626';
+            if (log.type === 'success') color = 'var(--color-emerald)';
+            else if (log.type === 'warning') color = 'var(--color-error)';
             
             return (
               <div key={log.id} style={{ display: 'flex', gap: '8px' }}>

@@ -1,9 +1,16 @@
 import { createClient } from '@supabase/supabase-js';
+import { getSupabaseConfiguration } from './supabaseConfig';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const configuration = getSupabaseConfiguration(import.meta.env);
 
-export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseKey);
+export const supabaseConfiguration = configuration;
+export const isSupabaseConfigured = configuration.isConfigured;
 export const supabase = isSupabaseConfigured
-  ? createClient(supabaseUrl, supabaseKey)
+  ? createClient(configuration.url, configuration.anonKey, {
+    auth: {
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+      persistSession: true,
+    },
+  })
   : null;

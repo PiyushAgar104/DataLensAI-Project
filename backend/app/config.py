@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,6 +19,11 @@ class Settings(BaseSettings):
     invoice_seller_email: str = ""
     invoice_gstin: str = ""
     invoice_sac_code: str = ""
+    ai_chat_completions_url: str = ""
+    ai_api_key: str = ""
+    ai_model: str = ""
+    ai_chat_monthly_cap_pro: int = Field(default=0, ge=0, le=1000)
+    ai_chat_monthly_cap_business: int = Field(default=0, ge=0, le=1000)
 
     model_config = SettingsConfigDict(env_file=("backend/.env", ".env"), env_file_encoding="utf-8", extra="ignore")
 
@@ -32,6 +38,14 @@ class Settings(BaseSettings):
             and self.upi_payee_name.strip()
             and self.supabase_url.strip()
             and self.supabase_service_role_key.strip()
+        )
+
+    @property
+    def ai_provider_configured(self) -> bool:
+        return bool(
+            self.ai_chat_completions_url.strip()
+            and self.ai_api_key.strip()
+            and self.ai_model.strip()
         )
 
 

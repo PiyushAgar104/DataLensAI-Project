@@ -1,8 +1,9 @@
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import './Auth.css';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from './lib/supabase';
+import { getAuthRedirectUrl, hasValidSupabaseSession } from './lib/authCallback';
 import {
   Mail, Lock, User, Eye, EyeOff, ArrowRight,
   CheckCircle2, Loader2, ShieldCheck, ArrowLeft, AlertCircle,
@@ -10,16 +11,35 @@ import {
 } from 'lucide-react';
 import BrandLogo from './components/BrandLogo';
 
-export default function Auth() {
-  const [mode, setMode] = useState('login');
+export default function Auth({
+  initialMode = 'login',
+  initialEmail = '',
+  onResetComplete,
+  onSignOut,
+  onBackToLanding,
+  recoveryLinkError,
+  recoverySessionValid = false,
+  verificationRequired = false,
+}) {
+  const [mode, setMode] = useState(initialMode);
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return undefined;
+    const timer = window.setTimeout(
+      () => setResendCooldown((remaining) => Math.max(0, remaining - 1)),
+      1000
+    );
+    return () => window.clearTimeout(timer);
+  }, [resendCooldown]);
 
   const resetMessages = () => {
     setError('');
@@ -43,7 +63,7 @@ export default function Auth() {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${window.location.origin}/`,
+          redirectTo: getAuthRedirectUrl(window.location.href),
           queryParams: {
             prompt: 'select_account',
           },
@@ -75,7 +95,7 @@ export default function Auth() {
       return setError('Password must be at least 6 characters.');
     }
 
-    if (mode === 'signup' && password !== confirmPassword) {
+    if ((mode === 'signup' || mode === 'reset') && password !== confirmPassword) {
       return setError('Passwords do not match.');
     }
 
@@ -87,7 +107,7 @@ export default function Auth() {
           email: email.trim(),
           password,
           options: {
-            emailRedirectTo: `${window.location.origin}/`,
+            emailRedirectTo: getAuthRedirectUrl(window.location.href),
             data: {
               full_name: name.trim(),
               app_name: 'DataLensAI',
@@ -98,9 +118,14 @@ export default function Auth() {
         if (error) throw error;
 
         if (data.session) {
-          setMessage('Your DataLensAI account has been created successfully.');
-          setMode('login');
-          setPassword('');
+          if (data.user?.email_confirmed_at || data.user?.confirmed_at) {
+            setMessage('Your DataLensAI account has been created successfully.');
+            setMode('login');
+            setPassword('');
+          } else {
+            setMode('confirmation');
+            setMessage('Verify your email address before accessing your workspace.');
+          }
         } else {
           setMode('confirmation');
           setMessage(`A confirmation link was requested for ${email.trim()}.`);
@@ -118,7 +143,7 @@ export default function Auth() {
         const { error } = await supabase.auth.resetPasswordForEmail(
           email.trim(),
           {
-            redirectTo: `${window.location.origin}/`,
+            redirectTo: getAuthRedirectUrl(window.location.href, true),
           }
         );
 
@@ -127,6 +152,25 @@ export default function Auth() {
         setMessage(
           'If an account exists, a password reset link will be sent.'
         );
+
+      } else if (mode === 'reset') {
+        if (!recoverySessionValid) {
+          setError('This password reset link is invalid or expired. Request a new reset link.');
+          setMode('reset-error');
+          return;
+        }
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError || !hasValidSupabaseSession(sessionData?.session)) {
+          setError('This password reset link is invalid or expired. Request a new reset link.');
+          setMode('reset-error');
+          return;
+        }
+        const { error } = await supabase.auth.updateUser({ password });
+        if (error) throw error;
+        setMessage('Your password has been updated.');
+        setPassword('');
+        setConfirmPassword('');
+        onResetComplete?.();
       }
 
     } catch (err) {
@@ -147,10 +191,52 @@ export default function Auth() {
           'Incorrect email or password. Please try again.'
         );
 
+      } else if (
+        msg.toLowerCase().includes('email not confirmed')
+        || msg.toLowerCase().includes('email not verified')
+      ) {
+        setMode('confirmation');
+        setMessage('Verify your email address before accessing your workspace.');
+
+      } else if (
+        mode === 'reset'
+        && /expired|invalid|refresh token|session not found/i.test(msg)
+      ) {
+        setMode('reset-error');
+        setError('This password reset link is invalid or expired. Request a new reset link.');
+
       } else {
         setError(msg || 'Something went wrong. Please try again.');
       }
 
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    resetMessages();
+    if (!email.trim()) {
+      setError('Enter your email address to request a verification link.');
+      return;
+    }
+    if (resendCooldown > 0) return;
+
+    setLoading(true);
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: email.trim(),
+        options: { emailRedirectTo: getAuthRedirectUrl(window.location.href) },
+      });
+      if (error) throw error;
+      setMessage('If the account can be verified, a new link will be sent.');
+      setResendCooldown(60);
+    } catch (err) {
+      const msg = err?.message || '';
+      setError(msg.toLowerCase().includes('rate limit')
+        ? 'Email sending limit reached. Please wait before requesting another link.'
+        : msg || 'Unable to request a verification email. Please try again later.');
     } finally {
       setLoading(false);
     }
@@ -265,11 +351,25 @@ export default function Auth() {
             <BrandLogo markSize={36} />
           </div>
 
+          {onBackToLanding && (
+            <button
+              type="button"
+              className="dl-link dl-back-to-site"
+              onClick={onBackToLanding}
+            >
+              <ArrowLeft size={14} /> Back to DataLensAI
+            </button>
+          )}
+
           <div className="dl-form-icon">
             {mode === 'confirmation' ? (
               <Mail size={24} />
             ) : mode === 'forgot' ? (
               <Lock size={23} />
+            ) : mode === 'reset' ? (
+              <Lock size={23} />
+            ) : mode === 'reset-error' ? (
+              <AlertCircle size={23} />
             ) : (
               <ShieldCheck size={24} />
             )}
@@ -279,6 +379,8 @@ export default function Auth() {
             {mode === 'login' && 'Welcome back'}
             {mode === 'signup' && 'Create your account'}
             {mode === 'forgot' && 'Reset your password'}
+            {mode === 'reset' && 'Choose a new password'}
+            {mode === 'reset-error' && 'Reset link unavailable'}
             {mode === 'confirmation' && 'Check your inbox'}
           </h2>
 
@@ -291,6 +393,12 @@ export default function Auth() {
 
             {mode === 'forgot' &&
               'Enter your email address and we’ll send reset instructions.'}
+
+            {mode === 'reset' &&
+              'Choose a new password for your DataLensAI account.'}
+
+            {mode === 'reset-error' &&
+              'This link cannot authorize a password change. Request a fresh reset link.'}
 
             {mode === 'confirmation' &&
               'Your account is almost ready. Check your email for the verification link.'}
@@ -325,34 +433,62 @@ export default function Auth() {
 
           </AnimatePresence>
 
-          {mode === 'confirmation' ? (
+          {mode === 'confirmation' || mode === 'reset-error' ? (
 
             <>
               <div className="dl-confirm">
 
                 <div className="dl-confirm-icon">
-                  <Mail size={28} />
+                  {mode === 'confirmation' ? <Mail size={28} /> : <AlertCircle size={26} />}
                 </div>
 
-                <h3>Check your email</h3>
+                <h3>{mode === 'confirmation' ? 'Check your email' : 'Reset link unavailable'}</h3>
 
-                <p>{email}</p>
+                {email && <p>{email}</p>}
+
+                {message && <div className="dl-confirm-message" role="status">{message}</div>}
 
                 <p>
-                  If Supabase sent a confirmation email, open it and follow
-                  the link to activate your account. If delivery is delayed,
-                  check your spam folder.
+                  {mode === 'confirmation'
+                    ? 'Open the confirmation link to verify this address before accessing protected workspace features. If delivery is delayed, check your spam folder.'
+                    : recoveryLinkError || error || 'This password reset link is invalid or expired. Request a new reset link.'}
                 </p>
 
               </div>
 
-              <button
-                className="dl-primary"
-                onClick={() => switchMode('login')}
-              >
-                Back to sign in
-                <ArrowRight size={16} />
-              </button>
+              {mode === 'confirmation' ? (
+                <button
+                  className="dl-google dl-resend"
+                  type="button"
+                  onClick={handleResendVerification}
+                  disabled={loading || resendCooldown > 0}
+                >
+                  {loading ? 'Requesting link…' : resendCooldown > 0 ? `Try again in ${resendCooldown}s` : 'Resend verification email'}
+                </button>
+              ) : (
+                <button
+                  className="dl-google dl-resend"
+                  type="button"
+                  onClick={() => switchMode('forgot')}
+                >
+                  Request a new reset link
+                </button>
+              )}
+
+              {mode === 'confirmation' && verificationRequired ? (
+                <button className="dl-link dl-signout" type="button" onClick={onSignOut}>
+                  Sign out and use another account
+                </button>
+              ) : (
+                <button
+                  className="dl-primary dl-confirm-back"
+                  type="button"
+                  onClick={() => switchMode('login')}
+                >
+                  Back to sign in
+                  <ArrowRight size={16} />
+                </button>
+              )}
             </>
 
           ) : (
@@ -426,7 +562,7 @@ export default function Auth() {
 
                 )}
 
-                {mode === 'signup' && (
+                {(mode === 'signup' || mode === 'reset') && (
 
                   <div className="dl-field">
 
@@ -479,7 +615,9 @@ export default function Auth() {
                         ? 'Sign in'
                         : mode === 'signup'
                         ? 'Create account'
-                        : 'Send reset link'}
+                        : mode === 'reset'
+                          ? 'Update password'
+                          : 'Send reset link'}
 
                       <ArrowRight size={17} />
                     </>
@@ -488,7 +626,7 @@ export default function Auth() {
 
               </form>
 
-              {mode !== 'forgot' && (
+              {(mode === 'login' || mode === 'signup') && (
 
                 <>
                   <div className="dl-divider">

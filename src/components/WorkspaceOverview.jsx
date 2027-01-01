@@ -101,7 +101,7 @@ export default function WorkspaceOverview({
         </article>
 
         <article className="overview-metric-card">
-          <span className="overview-metric-icon violet"><ShieldCheck size={18} /></span>
+          <span className="overview-metric-icon sage"><ShieldCheck size={18} /></span>
           <span className="overview-metric-label">Current plan</span>
           <strong>{usageReady ? planLabel : '—'}</strong>
           <button type="button" className="overview-inline-link" onClick={onOpenBilling}>
@@ -194,7 +194,7 @@ export default function WorkspaceOverview({
             <div className="overview-list">
               {reports.slice(0, 5).map((report) => (
                 <div className="overview-list-row overview-report-row" key={report.id}>
-                  <span className="overview-list-icon violet"><FileText size={17} /></span>
+                  <span className="overview-list-icon sage"><FileText size={17} /></span>
                   <span className="overview-list-copy">
                     <strong>{report.title || 'Saved report'}</strong>
                     <small>{formatDate(report.updated_at || report.created_at)}</small>

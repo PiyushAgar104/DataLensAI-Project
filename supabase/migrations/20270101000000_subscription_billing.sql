@@ -1,3 +1,4 @@
+
 create table if not exists public.datalensai_subscriptions (
     user_id uuid primary key references auth.users (id) on delete cascade,
     plan text not null check (plan in ('pro', 'business')),
@@ -46,16 +47,19 @@ alter table public.datalensai_analysis_usage
 update public.datalensai_analysis_usage
    set dataset_id = gen_random_uuid()
  where dataset_id is null;
+
 update public.datalensai_analysis_usage
    set billing_month = date_trunc('month', analyzed_at at time zone 'UTC')::date
  where billing_month is null;
 
 alter table public.datalensai_analysis_usage
     drop constraint if exists datalensai_analysis_usage_user_id_dataset_id_key;
+
 alter table public.datalensai_analysis_usage
     alter column dataset_id set not null;
 alter table public.datalensai_analysis_usage
     alter column billing_month set not null;
+
 create unique index if not exists datalensai_analysis_usage_dataset_month_uidx
     on public.datalensai_analysis_usage (user_id, dataset_id, billing_month);
 
@@ -89,25 +93,35 @@ alter table public.datalensai_analysis_usage enable row level security;
 alter table public.datalensai_payment_orders enable row level security;
 alter table public.datalensai_webhook_events enable row level security;
 
-drop policy if exists "Users can read their subscription" on public.datalensai_subscriptions;
+drop policy if exists "Users can read their subscription"
+    on public.datalensai_subscriptions;
+
 create policy "Users can read their subscription"
-    on public.datalensai_subscriptions for select
-    to authenticated using (auth.uid() = user_id);
+    on public.datalensai_subscriptions
+    for select to authenticated
+    using (auth.uid() = user_id);
 
-drop policy if exists "Users can read their own analysis usage" on public.datalensai_analysis_usage;
+drop policy if exists "Users can read their own analysis usage"
+    on public.datalensai_analysis_usage;
+
 create policy "Users can read their own analysis usage"
-    on public.datalensai_analysis_usage for select
-    to authenticated using (auth.uid() = user_id);
+    on public.datalensai_analysis_usage
+    for select to authenticated
+    using (auth.uid() = user_id);
 
-drop policy if exists "Users can read their own payment history" on public.datalensai_payment_orders;
+drop policy if exists "Users can read their own payment history"
+    on public.datalensai_payment_orders;
+
 create policy "Users can read their own payment history"
-    on public.datalensai_payment_orders for select
-    to authenticated using (auth.uid() = user_id);
+    on public.datalensai_payment_orders
+    for select to authenticated
+    using (auth.uid() = user_id);
 
 revoke all on public.datalensai_subscriptions from anon, authenticated;
 revoke all on public.datalensai_analysis_usage from anon, authenticated;
 revoke all on public.datalensai_payment_orders from anon, authenticated;
 revoke all on public.datalensai_webhook_events from anon, authenticated;
+
 grant select on public.datalensai_subscriptions to authenticated;
 grant select on public.datalensai_analysis_usage to authenticated;
 grant select on public.datalensai_payment_orders to authenticated;
@@ -140,6 +154,7 @@ begin
       into v_plan, v_status, v_period_end, v_cancel_at_period_end
       from public.datalensai_subscriptions s
      where s.user_id = v_user_id;
+
     v_subscription_found := found;
 
     if not v_subscription_found
@@ -202,6 +217,7 @@ begin
     if v_user_id is null then
         raise exception 'Authentication required' using errcode = '42501';
     end if;
+
     if p_dataset_id is null then
         raise exception 'Dataset id is required' using errcode = '22023';
     end if;
@@ -223,6 +239,7 @@ begin
     v_account := public.datalensai_get_usage();
     v_usage := (v_account ->> 'usage')::integer;
     v_limit := (v_account ->> 'limit')::integer;
+
     if v_usage >= v_limit then
         return v_account || jsonb_build_object(
             'allowed', false,
@@ -256,7 +273,7 @@ set search_path = ''
 as $$
 begin
     if p_plan not in ('pro', 'business')
-       or p_amount <> case p_plan when 'pro' then 39900 else 99900 end
+       or p_amount <> (case p_plan when 'pro' then 39900 else 99900 end)
        or p_order_id is null or length(p_order_id) > 100 then
         raise exception 'Invalid subscription order' using errcode = '22023';
     end if;
@@ -328,6 +345,7 @@ begin
         insert into public.datalensai_webhook_events (event_id, event_type)
         values (p_event_id, p_event_type)
         on conflict (event_id) do nothing;
+
         if not found then
             return jsonb_build_object('activated', true, 'duplicate', true);
         end if;
@@ -391,6 +409,7 @@ begin
         insert into public.datalensai_webhook_events (event_id, event_type)
         values (p_event_id, p_event_type)
         on conflict (event_id) do nothing;
+
         if not found then
             return jsonb_build_object('updated', false, 'duplicate', true);
         end if;

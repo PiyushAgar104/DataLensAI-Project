@@ -1,110 +1,430 @@
-import React, { useState } from 'react';
+
+import React, { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Sparkles, FileText, BarChart3, LineChart, PieChart, MapPin, 
-  TrendingUp, HelpCircle, Layers, Database, UserCheck, Settings,
-  Cpu, RotateCw, Network, HelpCircle as HelpIcon, ChevronRight
+import {
+  Sparkles, FileText, BarChart3, MapPin, TrendingUp, Layers,
+  Database, UserCheck, Download, Search, RefreshCw, Filter,
+  CalendarDays, ChevronRight, Printer, Activity, Table2,
+  CircleAlert, CheckCircle2, X, Brain, ArrowUpRight
 } from 'lucide-react';
 import AiNarrator from './AiNarrator';
 import DataChat from '../components/DataChat';
 import { forecastDataset, profileDataset } from '../services/api';
 
-export const getDynamicCategories = (fileName = '') => {
-  return [];
+export const getDynamicCategories = () => [];
+export const getDynamicQa = () => [];
+
+const C = {
+  blue: '#6366f1',
+  cyan: '#06b6d4',
+  purple: '#8b5cf6',
+  green: '#10b981',
+  orange: '#f59e0b',
+  red: '#ef4444',
+  muted: '#94a3b8',
 };
 
-export const getDynamicQa = (fileName = '', topCatName = '', topCatVal = '') => {
-  return [];
+const styles = {
+  page: {
+    width: '100%',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 20,
+    color: 'var(--text-primary)',
+  },
+  card: {
+    background: 'var(--card-bg, var(--bg-card, rgba(255,255,255,0.035)))',
+    border: '1px solid var(--border-glow, rgba(148,163,184,0.15))',
+    borderRadius: 16,
+    padding: 18,
+    minWidth: 0,
+  },
+  label: {
+    fontSize: 12,
+    fontWeight: 700,
+    color: 'var(--text-secondary)',
+    letterSpacing: '.04em',
+  },
+  muted: {
+    color: 'var(--text-muted)',
+    fontSize: 12,
+  },
+  button: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    borderRadius: 9,
+    padding: '9px 13px',
+    cursor: 'pointer',
+    fontWeight: 700,
+    fontSize: 12,
+    border: '1px solid var(--border-glow, rgba(148,163,184,.2))',
+  },
+  input: {
+    width: '100%',
+    minWidth: 0,
+    padding: '10px 11px',
+    borderRadius: 9,
+    border: '1px solid var(--border-glow, rgba(148,163,184,.2))',
+    background: 'var(--bg-dark, rgba(0,0,0,.15))',
+    color: 'var(--text-primary)',
+    fontSize: 12,
+    outline: 'none',
+  },
 };
 
-export default function PowerBiDashboard({ dataProfile, onReset, onProfileChange }) {
-  const cats = dataProfile?.categoriesDistribution || [];
-  const topCat = cats[0] || { label: 'No categorical field', value: 'Unavailable' };
-  const groupedInsights = dataProfile?.groupedInsights || [];
-  const primaryGroups = groupedInsights
-    .filter((item) => item.numericColumn === dataProfile?.primaryNumericColumn && item.column === dataProfile?.primaryCategoryColumn)
-    .sort((a, b) => Number(b.total || 0) - Number(a.total || 0));
-  const regionalGroups = groupedInsights
-    .filter((item) => item.numericColumn === dataProfile?.primaryNumericColumn && /region|country|state|city|territory|area/i.test(item.column))
-    .sort((a, b) => Number(b.total || 0) - Number(a.total || 0));
-  const regionColumn = dataProfile?.columns.find((column) => /region|country|state|city|territory/i.test(column.name))?.name;
-  const revenueColumn = dataProfile?.businessMetrics?.revenue_column;
-  const profitColumn = dataProfile?.businessMetrics?.profit_column;
-  const regionalRevenueGroups = groupedInsights
-    .filter((item) => item.column === regionColumn && item.numericColumn === revenueColumn)
-    .sort((a, b) => Number(b.total || 0) - Number(a.total || 0));
-  const regionalProfitGroups = groupedInsights
-    .filter((item) => item.column === regionColumn && item.numericColumn === profitColumn)
-    .sort((a, b) => Number(b.total || 0) - Number(a.total || 0));
-  const timeSeries = dataProfile?.time_series || [];
-  const insights = dataProfile?.insights || [];
-  const visualizations = dataProfile?.visualizations || {};
-  const histogramColumn = dataProfile?.primaryNumericColumn || Object.keys(visualizations.histograms || {})[0];
-  const histogramBins = visualizations.histograms?.[histogramColumn] || [];
-  const scatter = visualizations.scatter || {};
-  const stacked = visualizations.stacked || {};
-  const stackedItems = stacked.items || [];
-  const stackedRegions = [...new Set(stackedItems.map((item) => item.region))].slice(0, 6);
-  const stackedCategories = [...new Set(stackedItems.map((item) => item.category))].slice(0, 5);
-  const stackedTotals = stackedRegions.map((region) => stackedItems
-    .filter((item) => item.region === region)
-    .reduce((sum, item) => sum + Number(item.value || 0), 0));
-  const maxStackedTotal = Math.max(...stackedTotals, 1);
-  const maxRegionalRevenue = Math.max(...regionalRevenueGroups.map((item) => Math.abs(Number(item.total) || 0)), 1);
-  const maxRegionalProfit = Math.max(...regionalProfitGroups.map((item) => Math.abs(Number(item.total) || 0)), 1);
-  const correlationColumns = Object.keys(dataProfile?.correlation || {}).slice(0, 5);
-  const timeValues = timeSeries.map((point) => Number(point.value)).filter(Number.isFinite);
-  const timeMin = timeValues.length ? Math.min(...timeValues) : 0;
-  const timeMax = timeValues.length ? Math.max(...timeValues) : 1;
-  const timeRange = timeMax - timeMin || 1;
-  const trendPoints = timeSeries.map((point, index) => {
-    const x = 10 + (index / Math.max(timeSeries.length - 1, 1)) * 180;
-    const y = 55 - ((Number(point.value) - timeMin) / timeRange) * 50;
-    return `${x},${y}`;
-  }).join(' ');
+const formatNumber = (value) => {
+  if (value === null || value === undefined || value === '') return '—';
+  const number = Number(value);
+  return Number.isFinite(number)
+    ? number.toLocaleString(undefined, { maximumFractionDigits: 2 })
+    : String(value);
+};
 
-  const getPieChartData = () => {
-    if (!cats || cats.length === 0) return [];
-    const topCategories = cats.slice(0, 4);
-    const remainingPct = Math.max(0, 100 - topCategories.reduce((sum, item) => sum + (Number(item.pct) || 0), 0));
-    return remainingPct > 0.01
-      ? [...topCategories, {
-          label: 'Other categories / missing',
-          value: `${remainingPct.toFixed(2)}%`,
-          pct: remainingPct,
-          color: '#6B7280',
-        }]
-      : topCategories;
+const safeArray = (value) => Array.isArray(value) ? value : [];
+
+const downloadFile = (content, filename, type) => {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+};
+
+const exportCSV = (rows, filename) => {
+  if (!rows.length) return;
+  const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+  const escape = (value) => {
+    const text = value == null ? '' :
+      typeof value === 'object' ? JSON.stringify(value) : String(value);
+    return `"${text.replace(/"/g, '""')}"`;
   };
+  const csv = [
+    columns.map(escape).join(','),
+    ...rows.map((row) => columns.map((column) => escape(row[column])).join(','))
+  ].join('\n');
 
-  const pieData = getPieChartData();
+  downloadFile(csv, filename, 'text/csv;charset=utf-8;');
+};
+
+function SectionTitle({ title, subtitle, icon: Icon }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 11, marginBottom: 16 }}>
+      {Icon && (
+        <div style={{
+          width: 38, height: 38, borderRadius: 11,
+          background: 'rgba(99,102,241,.13)',
+          color: C.blue, display: 'grid', placeItems: 'center'
+        }}>
+          <Icon size={19} />
+        </div>
+      )}
+      <div>
+        <div style={{ fontWeight: 800, fontSize: 15 }}>{title}</div>
+        {subtitle && <div style={styles.muted}>{subtitle}</div>}
+      </div>
+    </div>
+  );
+}
+
+function EmptyState({ title, description }) {
+  return (
+    <div style={{
+      minHeight: 135, display: 'flex', flexDirection: 'column',
+      justifyContent: 'center', alignItems: 'center',
+      textAlign: 'center', gap: 8, color: 'var(--text-secondary)'
+    }}>
+      <Database size={24} opacity={0.5} />
+      <strong style={{ fontSize: 13 }}>{title}</strong>
+      <span style={{ fontSize: 12, maxWidth: 340 }}>{description}</span>
+    </div>
+  );
+}
+
+function BarList({ items, color = C.blue, valueKey = 'total' }) {
+  if (!items.length) {
+    return <EmptyState title="No grouped data available" description="This visualization needs a categorical field and numeric measure." />;
+  }
+
+  const max = Math.max(...items.map((item) => Math.abs(Number(item[valueKey]) || 0)), 1);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
+      {items.map((item, index) => {
+        const value = Number(item[valueKey]) || 0;
+        return (
+          <div key={`${item.label}-${index}`}>
+            <div style={{
+              display: 'flex', justifyContent: 'space-between',
+              gap: 10, marginBottom: 6, fontSize: 12
+            }}>
+              <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {item.label || 'Unknown'}
+              </span>
+              <strong style={{ fontVariantNumeric: 'tabular-nums' }}>
+                {formatNumber(value)}
+              </strong>
+            </div>
+            <div style={{
+              height: 8, background: 'var(--accent-soft, rgba(148,163,184,.12))',
+              borderRadius: 20, overflow: 'hidden'
+            }}>
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{ width: `${Math.min(Math.abs(value) / max * 100, 100)}%` }}
+                transition={{ duration: .55 }}
+                style={{ height: '100%', background: color, borderRadius: 20 }}
+              />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function KpiCard({ item, index }) {
+  const colors = [C.blue, C.cyan, C.purple, C.green, C.orange];
+  const color = item.color || colors[index % colors.length];
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: index * .04 }}
+      style={{
+        ...styles.card,
+        padding: 16,
+        minHeight: 115,
+        position: 'relative',
+        overflow: 'hidden',
+      }}
+    >
+      <div style={{
+        position: 'absolute', right: -15, top: -20,
+        width: 75, height: 75, borderRadius: '50%',
+        background: color, opacity: .07, filter: 'blur(4px)'
+      }} />
+      <div style={{
+        display: 'flex', justifyContent: 'space-between',
+        alignItems: 'center', gap: 8
+      }}>
+        <span style={styles.label}>{item.label}</span>
+        <span style={{ color, background: `${color}18`, padding: 7, borderRadius: 9 }}>
+          <Activity size={15} />
+        </span>
+      </div>
+      <div style={{
+        fontSize: 22, fontWeight: 850, marginTop: 12,
+        letterSpacing: '-.04em', overflowWrap: 'anywhere'
+      }}>
+        {item.value}
+      </div>
+      <div style={{
+        ...styles.muted, marginTop: 5,
+        overflow: 'hidden', textOverflow: 'ellipsis'
+      }}>
+        {item.detail || 'Calculated from uploaded data'}
+      </div>
+    </motion.div>
+  );
+}
+
+export default function PowerBiDashboard({
+  dataProfile,
+  onReset,
+  onProfileChange
+}) {
+  const profile = dataProfile || {};
+  const columns = safeArray(profile.columns);
+  const cats = safeArray(profile.categoriesDistribution);
+  const groupedInsights = safeArray(profile.groupedInsights);
+  const timeSeries = safeArray(profile.time_series);
+  const insights = safeArray(profile.insights);
+  const numericColumns = columns.filter((column) =>
+    column.type === 'numeric' &&
+    !/(?:^|[^a-z0-9])(?:id|key|identifier|index|row number)(?:$|[^a-z0-9])/i.test(column.name)
+  );
+  const dateColumns = columns.filter((column) => column.type === 'datetime');
+
+  const primaryColumn = profile.primaryNumericColumn;
+  const categoryColumn = profile.primaryCategoryColumn;
+  const revenueColumn = profile.businessMetrics?.revenue_column;
+  const profitColumn = profile.businessMetrics?.profit_column;
 
   const [activePage, setActivePage] = useState(1);
   const [shareChartType, setShareChartType] = useState('donut');
-  const [trendChartType, setTrendChartType] = useState('line');
   const [insightFilter, setInsightFilter] = useState('All');
   const [insightSearch, setInsightSearch] = useState('');
-  const [filterChoices] = useState(() => dataProfile?.filter_options || {});
+  const [filterChoices] = useState(() => profile.filter_options || {});
   const [draftFilters, setDraftFilters] = useState({});
   const [activeFilters, setActiveFilters] = useState({});
   const [filterLoading, setFilterLoading] = useState(false);
   const [filterError, setFilterError] = useState('');
-  const dateColumns = dataProfile?.columns.filter((column) => column.type === 'datetime') || [];
-  const dateFilterColumn = dateColumns.find((column) => /date|time/i.test(column.name))?.name || dateColumns[0]?.name;
-  const filterColumns = [
-    { label: 'Region', column: dataProfile?.columns.find((column) => /region|country|state|city|territory/i.test(column.name))?.name },
-    { label: 'Category', column: dataProfile?.columns.find((column) => /categor|department/i.test(column.name))?.name },
-    { label: 'Product', column: dataProfile?.columns.find((column) => /product|item|sku/i.test(column.name))?.name },
-  ].filter((filter, index, list) => filter.column && list.findIndex((item) => item.column === filter.column) === index);
-  const numericColumns = dataProfile?.columns.filter((column) =>
-    column.type === 'numeric' && !/(?:^|[^a-z0-9])(?:id|key|identifier|index|row number)(?:$|[^a-z0-9])/i.test(column.name)
-  ) || [];
-  const [forecastDateColumn, setForecastDateColumn] = useState(() => dateColumns[0]?.name || '');
-  const [forecastTargetColumn, setForecastTargetColumn] = useState(() => dataProfile?.primaryNumericColumn || numericColumns[0]?.name || '');
+  const [showFilters, setShowFilters] = useState(false);
+  const [reportSearch, setReportSearch] = useState('');
+
+  const [forecastDateColumn, setForecastDateColumn] = useState(
+    dateColumns[0]?.name || ''
+  );
+  const [forecastTargetColumn, setForecastTargetColumn] = useState(
+    primaryColumn || numericColumns[0]?.name || ''
+  );
   const [forecastPeriods, setForecastPeriods] = useState(3);
   const [forecastResult, setForecastResult] = useState(null);
   const [forecastError, setForecastError] = useState('');
   const [forecastLoading, setForecastLoading] = useState(false);
+
+  const dateFilterColumn =
+    dateColumns.find((column) => /date|time/i.test(column.name))?.name ||
+    dateColumns[0]?.name;
+
+  const filterColumns = [
+    {
+      label: 'Region',
+      column: columns.find((column) =>
+        /region|country|state|city|territory|area/i.test(column.name)
+      )?.name
+    },
+    {
+      label: 'Category',
+      column: columns.find((column) =>
+        /categor|department/i.test(column.name)
+      )?.name
+    },
+    {
+      label: 'Product',
+      column: columns.find((column) =>
+        /product|item|sku/i.test(column.name)
+      )?.name
+    }
+  ].filter((item, index, list) =>
+    item.column && list.findIndex((other) => other.column === item.column) === index
+  );
+
+  const primaryGroups = useMemo(() => groupedInsights
+    .filter((item) =>
+      item.numericColumn === primaryColumn &&
+      item.column === categoryColumn
+    )
+    .sort((a, b) => Number(b.total || 0) - Number(a.total || 0)),
+    [groupedInsights, primaryColumn, categoryColumn]
+  );
+
+  const regionColumn = columns.find((column) =>
+    /region|country|state|city|territory/i.test(column.name)
+  )?.name;
+
+  const regionalGroups = groupedInsights
+    .filter((item) =>
+      item.numericColumn === primaryColumn &&
+      /region|country|state|city|territory|area/i.test(item.column)
+    )
+    .sort((a, b) => Number(b.total || 0) - Number(a.total || 0));
+
+  const regionalRevenueGroups = groupedInsights
+    .filter((item) =>
+      item.column === regionColumn && item.numericColumn === revenueColumn
+    )
+    .sort((a, b) => Number(b.total || 0) - Number(a.total || 0));
+
+  const regionalProfitGroups = groupedInsights
+    .filter((item) =>
+      item.column === regionColumn && item.numericColumn === profitColumn
+    )
+    .sort((a, b) => Number(b.total || 0) - Number(a.total || 0));
+
+  const visualizations = profile.visualizations || {};
+  const histogramColumn =
+    primaryColumn || Object.keys(visualizations.histograms || {})[0];
+  const histogramBins =
+    visualizations.histograms?.[histogramColumn] || [];
+  const scatter = visualizations.scatter || {};
+  const stacked = visualizations.stacked || {};
+  const stackedItems = safeArray(stacked.items);
+  const stackedRegions = [...new Set(stackedItems.map((item) => item.region))].slice(0, 6);
+  const stackedCategories = [...new Set(stackedItems.map((item) => item.category))].slice(0, 5);
+
+  const pieData = useMemo(() => {
+    const top = cats.slice(0, 4);
+    const remaining = Math.max(
+      0,
+      100 - top.reduce((sum, item) => sum + (Number(item.pct) || 0), 0)
+    );
+    return remaining > .01
+      ? [...top, {
+          label: 'Other / Missing',
+          value: `${remaining.toFixed(1)}%`,
+          pct: remaining,
+          color: '#64748b'
+        }]
+      : top;
+  }, [cats]);
+
+  const kpis = useMemo(() => {
+    const real = profile.kpiData || {};
+    const metrics = [];
+    const add = (id, label, value, color, detail) => {
+      if (value !== undefined && value !== null && value !== '') {
+        metrics.push({ id, label, value, color, detail });
+      }
+    };
+
+    add('rows', 'Total Records', formatNumber(profile.rows), C.cyan, 'Uploaded rows');
+    add('columns', 'Data Fields', formatNumber(profile.columns_count), C.purple, 'Detected columns');
+
+    const mainLabel = revenueColumn
+      ? 'Total Revenue'
+      : primaryColumn ? `Total ${primaryColumn}` : '';
+
+    if (mainLabel) {
+      add('primary', mainLabel, formatNumber(real.primaryTotal), C.blue, primaryColumn);
+    }
+
+    add('profit', 'Total Profit', formatNumber(real.totalProfit), C.green,
+      profile.businessMetrics?.profit_column);
+    add('orders', 'Total Orders', formatNumber(real.totalOrders), C.orange,
+      profile.businessMetrics?.order_column);
+    add('units', 'Units Sold', formatNumber(real.unitsSold), C.cyan,
+      profile.businessMetrics?.quantity_column);
+    add('aov', 'Average Order Value', formatNumber(real.avgOrderValue), C.purple,
+      'Revenue / distinct orders');
+    add('margin', 'Profit Margin',
+      real.profitMargin == null ? undefined : `${real.profitMargin}%`,
+      C.green, 'Profit divided by revenue');
+    add('customers', 'Unique Customers', formatNumber(real.totalCustomers),
+      C.cyan, profile.businessMetrics?.customer_column);
+    add('change', 'Monthly Change',
+      real.periodChange == null ? undefined : `${real.periodChange}%`,
+      C.orange, 'Latest observed period comparison');
+
+    return metrics;
+  }, [profile, revenueColumn, primaryColumn]);
+
+  const insightCategories = [
+    'All',
+    ...new Set(insights.map((item) => item.category).filter(Boolean))
+  ];
+
+  const visibleInsights = insights.filter((item) =>
+    (insightFilter === 'All' || item.category === insightFilter) &&
+    `${item.title || ''} ${item.explanation || ''} ${item.action || ''}`
+      .toLowerCase().includes(insightSearch.toLowerCase())
+  );
+
+  const pages = [
+    { id: 1, name: 'Executive Overview', icon: Layers, subtitle: 'Business performance at a glance' },
+    { id: 2, name: 'Sales Analytics', icon: BarChart3, subtitle: 'Category and measure analysis' },
+    { id: 3, name: 'Customer Analytics', icon: UserCheck, subtitle: 'Customer coverage and activity' },
+    { id: 4, name: 'Regional Analytics', icon: MapPin, subtitle: 'Geographic performance analysis' },
+    { id: 5, name: 'Forecasting', icon: TrendingUp, subtitle: 'Dataset-driven projections' },
+    { id: 6, name: 'AI Insights', icon: Sparkles, subtitle: 'Recommendations and data copilot' }
+  ];
 
   const updateDraftFilter = (column, value) => {
     setDraftFilters((current) => ({ ...current, [column]: value }));
@@ -116,14 +436,26 @@ export default function PowerBiDashboard({ dataProfile, onReset, onProfileChange
         value && (typeof value !== 'object' || value.start || value.end)
       )
     );
+
+    if (!profile.dataset_id) {
+      setFilterError('Dataset ID is unavailable.');
+      return;
+    }
+
     setFilterLoading(true);
     setFilterError('');
+
     try {
-      const profile = await profileDataset(dataProfile.dataset_id, filters, dataProfile.selected_worksheet);
+      const result = await profileDataset(
+        profile.dataset_id,
+        filters,
+        profile.selected_worksheet
+      );
       setActiveFilters(filters);
-      onProfileChange?.(profile);
+      setForecastResult(null);
+      onProfileChange?.(result);
     } catch (error) {
-      setFilterError(error.message);
+      setFilterError(error?.message || 'Unable to apply filters.');
     } finally {
       setFilterLoading(false);
     }
@@ -131,564 +463,822 @@ export default function PowerBiDashboard({ dataProfile, onReset, onProfileChange
 
   const runForecast = async () => {
     if (!forecastDateColumn || !forecastTargetColumn) {
-      setForecastError('Choose a detected date and numeric measure to run a forecast.');
+      setForecastError('Select a date field and numeric measure.');
       return;
     }
+
     setForecastLoading(true);
     setForecastError('');
+
     try {
-      setForecastResult(await forecastDataset(dataProfile.dataset_id, {
-        date_column: forecastDateColumn,
-        target_column: forecastTargetColumn,
-        periods: forecastPeriods,
-      }, activeFilters, dataProfile.selected_worksheet));
+      const result = await forecastDataset(
+        profile.dataset_id,
+        {
+          date_column: forecastDateColumn,
+          target_column: forecastTargetColumn,
+          periods: forecastPeriods
+        },
+        activeFilters,
+        profile.selected_worksheet
+      );
+      setForecastResult(result);
     } catch (error) {
       setForecastResult(null);
-      setForecastError(error.message);
+      setForecastError(error?.message || 'Forecast calculation failed.');
     } finally {
       setForecastLoading(false);
     }
   };
 
-  const forecastHistory = forecastResult?.historical || [];
-  const forecastValues = forecastResult?.forecast || [];
+  const forecastHistory = safeArray(forecastResult?.historical);
+  const forecastValues = safeArray(forecastResult?.forecast);
+
+  const exportInsights = () => {
+    if (!visibleInsights.length) return;
+    downloadFile(
+      JSON.stringify(visibleInsights, null, 2),
+      `datalensai-insights-${profile.dataset_id || 'report'}.json`,
+      'application/json'
+    );
+  };
+
+  const exportReport = () => {
+    const report = {
+      dataset: profile.name,
+      dataset_id: profile.dataset_id,
+      generated_at: new Date().toISOString(),
+      rows: profile.rows,
+      columns: profile.columns_count,
+      missing_cells: profile.missing_cells,
+      duplicate_rows: profile.duplicate_rows,
+      kpis,
+      insights,
+      categories: cats,
+      grouped_insights: groupedInsights,
+      filters: activeFilters
+    };
+
+    downloadFile(
+      JSON.stringify(report, null, 2),
+      `datalensai-report-${profile.dataset_id || 'export'}.json`,
+      'application/json'
+    );
+  };
+
+  const printReport = () => window.print();
+
+  const activePageInfo = pages.find((page) => page.id === activePage);
+
+  const filteredPages = pages.filter((page) =>
+    page.name.toLowerCase().includes(reportSearch.toLowerCase())
+  );
+
   const chartValues = [
     ...forecastHistory.map((item) => Number(item.value)),
-    ...forecastValues.map((item) => Number(item.value)),
+    ...forecastValues.map((item) => Number(item.value))
   ].filter(Number.isFinite);
+
   const chartMin = chartValues.length ? Math.min(...chartValues) : 0;
   const chartMax = chartValues.length ? Math.max(...chartValues) : 1;
   const chartRange = chartMax - chartMin || 1;
-  const chartPoint = (value, index) => {
-    const x = 10 + (index / Math.max(chartValues.length - 1, 1)) * 180;
-    const y = 55 - ((Number(value) - chartMin) / chartRange) * 50;
+
+  const forecastPoint = (value, index) => {
+    const x = 10 + index / Math.max(chartValues.length - 1, 1) * 180;
+    const y = 55 - ((Number(value) - chartMin) / chartRange) * 48;
     return `${x},${y}`;
   };
-  const historyPoints = forecastHistory.map((item, index) => chartPoint(item.value, index)).join(' ');
+
+  const historyPoints = forecastHistory
+    .map((item, index) => forecastPoint(item.value, index)).join(' ');
+
   const forecastPoints = forecastValues.length
     ? [forecastHistory[forecastHistory.length - 1], ...forecastValues]
-        .map((item, index) => chartPoint(item.value, Math.max(forecastHistory.length - 1, 0) + index))
-        .join(' ')
+      .filter(Boolean)
+      .map((item, index) =>
+        forecastPoint(item.value, Math.max(forecastHistory.length - 1, 0) + index)
+      ).join(' ')
     : '';
 
-  const pages = [
-    { id: 1, name: "Executive Overview", icon: Layers },
-    { id: 2, name: "Sales Analytics", icon: BarChart3 },
-    { id: 3, name: "Customer Analytics", icon: UserCheck },
-    { id: 4, name: "Regional Analytics", icon: MapPin },
-    { id: 5, name: "Forecasting & Predictions", icon: TrendingUp },
-    { id: 6, name: "AI Insights & Recommendations", icon: Sparkles }
-  ];
-
-  const getKpiData = () => {
-    const realKpi = dataProfile?.kpiData;
-    const metrics = [];
-    const addMetric = (id, label, value, color, detail) => {
-      if (value !== undefined && value !== null && value !== '') {
-        metrics.push({ id, label, value, color, detail, sparkline: [] });
-      }
-    };
-    const revenueColumn = dataProfile?.businessMetrics?.revenue_column;
-    const primaryColumn = dataProfile?.primaryNumericColumn;
-    const primaryLabel = revenueColumn
-      ? 'Total Revenue'
-      : primaryColumn ? `Total ${primaryColumn}` : '';
-
-    addMetric('rows', 'Rows', dataProfile?.rows?.toLocaleString(), 'var(--neon-cyan)', 'Uploaded records');
-    addMetric('columns', 'Columns', dataProfile?.columns_count?.toLocaleString(), 'var(--neon-violet)', 'Detected fields');
-    if (primaryLabel) addMetric('primary', primaryLabel, realKpi?.primaryTotal, 'var(--neon-cyan)', primaryColumn);
-    addMetric('profit', 'Total Profit', realKpi?.totalProfit, 'var(--neon-violet)', dataProfile?.businessMetrics?.profit_column);
-    addMetric('orders', 'Total Orders', realKpi?.totalOrders, 'var(--neon-gold)', dataProfile?.businessMetrics?.order_column);
-    addMetric('units', 'Units Sold', realKpi?.unitsSold, 'var(--neon-cyan)', dataProfile?.businessMetrics?.quantity_column);
-    addMetric('aov', 'Average Order Value', realKpi?.avgOrderValue, 'var(--neon-violet)', 'Revenue divided by distinct orders');
-    addMetric('margin', 'Profit Margin', realKpi?.profitMargin != null ? `${realKpi.profitMargin}%` : undefined, 'var(--neon-emerald)', 'Profit divided by revenue');
-    addMetric('customers', 'Unique Customers', realKpi?.totalCustomers, 'var(--neon-cyan)', dataProfile?.businessMetrics?.customer_column);
-    addMetric('period-change', 'Latest Monthly Change', realKpi?.periodChange != null ? `${realKpi.periodChange}%` : undefined, 'var(--neon-gold)', 'Compared with the previous observed month');
-    return metrics;
-  };
-
-  const kpis = getKpiData();
-  const insightCategories = ['All', ...new Set(insights.map((item) => item.category).filter(Boolean))];
-  const visibleInsights = insights.filter((item) =>
-    (insightFilter === 'All' || item.category === insightFilter) &&
-    `${item.title} ${item.explanation} ${item.action}`.toLowerCase().includes(insightSearch.toLowerCase())
-  );
-  const exportInsights = () => {
-    const blob = new Blob([JSON.stringify(visibleInsights, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `datalensai-insights-${dataProfile.dataset_id}.json`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-  };
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%' }}>
-      
-      {/* Top AI Profiler Header */}
-      <div 
-        className="glass-card" 
-        style={{ 
-          padding: '14px 20px', 
-          borderRadius: '16px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '12px'
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div style={{ padding: '8px', borderRadius: '8px', background: 'rgba(0, 217, 255, 0.12)', color: 'var(--neon-emerald)' }}>
-            <Database size={18} className="glow-cyan" />
+    <div style={styles.page} className="datalens-report">
+
+      <style>{`
+        .datalens-report * { box-sizing: border-box; }
+        .datalens-report button { font-family: inherit; }
+        .dl-grid-kpi {
+          display:grid;
+          grid-template-columns:repeat(auto-fit,minmax(165px,1fr));
+          gap:12px;
+        }
+        .dl-grid-two {
+          display:grid;
+          grid-template-columns:repeat(2,minmax(0,1fr));
+          gap:16px;
+        }
+        .dl-grid-three {
+          display:grid;
+          grid-template-columns:repeat(3,minmax(0,1fr));
+          gap:16px;
+        }
+        .dl-sidebar {
+          display:grid;
+          grid-template-columns:220px minmax(0,1fr);
+          gap:16px;
+          align-items:start;
+        }
+        .dl-nav-item {
+          width:100%;
+          display:flex;
+          align-items:center;
+          gap:10px;
+          text-align:left;
+          padding:11px 12px;
+          border:0;
+          border-radius:10px;
+          cursor:pointer;
+          background:transparent;
+          color:var(--text-secondary);
+          transition:all .2s ease;
+        }
+        .dl-nav-item:hover {
+          background:var(--accent-soft,rgba(99,102,241,.1));
+          color:var(--text-primary);
+        }
+        .dl-nav-item.active {
+          color:#fff;
+          background:linear-gradient(120deg,#6366f1,#8b5cf6);
+          box-shadow:0 5px 18px rgba(99,102,241,.2);
+        }
+        .dl-table {
+          width:100%;
+          border-collapse:collapse;
+          font-size:12px;
+          min-width:480px;
+        }
+        .dl-table th,.dl-table td {
+          padding:10px;
+          text-align:left;
+          border-bottom:1px solid var(--border-glow,rgba(148,163,184,.15));
+        }
+        .dl-table th { color:var(--text-secondary); }
+        .dl-table-wrap { width:100%; overflow:auto; }
+        .dl-pill {
+          display:inline-flex;
+          align-items:center;
+          padding:5px 9px;
+          border-radius:7px;
+          background:var(--accent-soft,rgba(99,102,241,.1));
+          font-size:11px;
+          color:var(--text-secondary);
+        }
+        .dl-control {
+          display:flex;
+          flex-direction:column;
+          gap:6px;
+          min-width:130px;
+          flex:1;
+          font-size:11px;
+          color:var(--text-secondary);
+        }
+        @media(max-width:850px) {
+          .dl-sidebar { grid-template-columns:1fr; }
+          .dl-nav-list {
+            display:flex!important;
+            overflow-x:auto;
+            padding-bottom:5px;
+          }
+          .dl-nav-item { width:auto; min-width:max-content; }
+          .dl-grid-three { grid-template-columns:repeat(2,minmax(0,1fr)); }
+        }
+        @media(max-width:600px) {
+          .dl-grid-two,.dl-grid-three { grid-template-columns:1fr; }
+          .dl-grid-kpi { grid-template-columns:repeat(2,minmax(0,1fr)); }
+          .dl-grid-kpi > div { padding:12px!important; }
+        }
+        @media print {
+          body { background:white!important; color:black!important; }
+          .dl-no-print { display:none!important; }
+          .datalens-report { color:black!important; }
+          .datalens-report [style*="background"] {
+            print-color-adjust:exact;
+            -webkit-print-color-adjust:exact;
+          }
+          .datalens-report .glass-card {
+            break-inside:avoid;
+          }
+        }
+      `}</style>
+
+      {/* Header */}
+      <div style={{
+        ...styles.card,
+        padding: '17px 20px',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        gap: 15
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div style={{
+            width: 44, height: 44, borderRadius: 13,
+            background: 'linear-gradient(135deg,rgba(99,102,241,.2),rgba(6,182,212,.12))',
+            display: 'grid', placeItems: 'center', color: C.cyan
+          }}>
+            <Database size={22} />
           </div>
           <div>
-            <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>ACTIVE DATASET SCHEMA</span>
-            <h2 style={{ fontSize: '1rem', fontWeight: 'bold', color: 'var(--text-primary)' }}>{dataProfile.name}</h2>
+            <div style={{
+              fontSize: 10, fontWeight: 800, color: C.cyan,
+              letterSpacing: '.12em'
+            }}>
+              DATALENSAI · ANALYTICS WORKSPACE
+            </div>
+            <div style={{
+              fontSize: 17, fontWeight: 850,
+              overflowWrap: 'anywhere'
+            }}>
+              {profile.name || 'Dataset Report'}
+            </div>
+            <div style={styles.muted}>
+              {formatNumber(profile.rows)} records · {formatNumber(profile.columns_count)} fields
+            </div>
           </div>
         </div>
 
-        {/* Column Profiler Tags */}
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          {dataProfile.columns.map((col, idx) => (
-            <div 
-              key={idx}
-              style={{ 
-                padding: '4px 10px', 
-                borderRadius: '6px', 
-                background: 'rgba(255, 255, 255, 0.05)', 
-                border: '1px solid rgba(255, 255, 255, 0.12)',
-                fontSize: '0.72rem',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px'
-              }}
-            >
-              <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>{col.name}</span>
-              <span style={{ fontSize: '0.62rem', padding: '1px 4px', borderRadius: '3px', background: 'rgba(101, 88, 232, 0.12)', color: 'var(--neon-cyan)', fontWeight: 'bold' }}>
-                {col.type}
-              </span>
-            </div>
-          ))}
+        <div className="dl-no-print" style={{
+          display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap'
+        }}>
+          <button
+            type="button"
+            onClick={exportReport}
+            style={{ ...styles.button, background: 'var(--accent-soft,rgba(99,102,241,.1))', color: 'var(--text-primary)' }}
+          >
+            <Download size={14} /> Export Report
+          </button>
+          <button
+            type="button"
+            onClick={printReport}
+            style={{ ...styles.button, background: 'linear-gradient(120deg,#6366f1,#8b5cf6)', color: '#fff', border: 0 }}
+          >
+            <Printer size={14} /> Save PDF
+          </button>
+          <button
+            type="button"
+            onClick={onReset}
+            style={{ ...styles.button, background: 'transparent', color: 'var(--text-primary)' }}
+          >
+            <RefreshCw size={14} /> New Dataset
+          </button>
         </div>
-
-        <div className="dataset-filters">
-          {dateFilterColumn && (
-            <label>
-              Date from
-              <input
-                type="date"
-                className="glass-input"
-                value={draftFilters[dateFilterColumn]?.start || ''}
-                onChange={(event) => updateDraftFilter(dateFilterColumn, {
-                  ...draftFilters[dateFilterColumn],
-                  start: event.target.value,
-                })}
-              />
-            </label>
-          )}
-          {dateFilterColumn && (
-            <label>
-              Date to
-              <input
-                type="date"
-                className="glass-input"
-                value={draftFilters[dateFilterColumn]?.end || ''}
-                onChange={(event) => updateDraftFilter(dateFilterColumn, {
-                  ...draftFilters[dateFilterColumn],
-                  end: event.target.value,
-                })}
-              />
-            </label>
-          )}
-          {filterColumns.map(({ label, column }) => (
-            <label key={column}>
-              {label}
-              <select
-                className="glass-input"
-                value={draftFilters[column] || ''}
-                onChange={(event) => updateDraftFilter(column, event.target.value)}
-              >
-                <option value="">All</option>
-                {(filterChoices[column] || []).map((value) => <option key={value} value={value}>{value}</option>)}
-              </select>
-            </label>
-          ))}
-          {(dateFilterColumn || filterColumns.length > 0) && (
-            <>
-              <button type="button" className="btn-primary" onClick={applyFilters} disabled={filterLoading}>
-                {filterLoading ? 'Applying…' : 'Apply filters'}
-              </button>
-              {Object.keys(activeFilters).length > 0 && (
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => {
-                    setDraftFilters({});
-                    applyFilters({});
-                  }}
-                  disabled={filterLoading}
-                >
-                  Clear
-                </button>
-              )}
-            </>
-          )}
-          {filterError && <span role="alert" style={{ color: 'var(--neon-red)', fontSize: '0.72rem' }}>{filterError}</span>}
-        </div>
-
-        <button 
-          onClick={onReset}
-          className="btn-secondary" 
-          style={{ padding: '8px 14px', fontSize: '0.75rem', borderRadius: '8px' }}
-        >
-          Upload Another Dataset
-        </button>
       </div>
 
-      {/* Main Power BI Report Container */}
-      <div className="report-pages" style={{ display: 'grid', gap: '16px', minHeight: '600px' }}>
-        
-        {/* Left Page tabs (Power BI sidebar style) */}
-        <div 
-          className="glass-card" 
-          style={{ 
-            padding: '16px 12px', 
-            borderRadius: '16px', 
-            display: 'flex', 
-            flexDirection: 'column', 
-            gap: '6px',
-            alignSelf: 'stretch'
-          }}
-        >
-          <div style={{ padding: '0 8px 12px 8px', borderBottom: '1px solid rgba(17,24,39,0.08)', marginBottom: '8px' }}>
-            <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', fontWeight: 'bold', textTransform: 'uppercase', fontFamily: 'var(--font-mono)' }}>Report Pages</span>
-          </div>
+      {/* Dataset schema */}
+      <div style={{
+        ...styles.card,
+        padding: '12px 15px',
+        display: 'flex',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: 8
+      }}>
+        <span style={{ ...styles.label, marginRight: 5 }}>
+          <Database size={13} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+          DETECTED FIELDS
+        </span>
+        {columns.map((column, index) => (
+          <span key={`${column.name}-${index}`} className="dl-pill">
+            {column.name}
+            <span style={{ color: C.cyan, marginLeft: 6, fontWeight: 800 }}>
+              {column.type}
+            </span>
+          </span>
+        ))}
+        {!columns.length && <span style={styles.muted}>No column metadata available.</span>}
+      </div>
 
-          {pages.map((p) => {
-            const Icon = p.icon;
-            const isActive = activePage === p.id;
-            return (
-              <button
-                key={p.id}
-                onClick={() => setActivePage(p.id)}
-                style={{
-                  width: '100%',
-                  padding: '10px 12px',
-                  borderRadius: '10px',
-                  border: 'none',
-                  background: isActive ? 'linear-gradient(135deg, var(--primary), var(--secondary))' : 'transparent',
-                  color: isActive ? '#ffffff' : 'var(--text-secondary)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                  transition: 'all 0.25s',
-                  boxShadow: isActive ? '0 4px 12px rgba(123, 97, 255, 0.2)' : 'none'
-                }}
-              >
-                <Icon size={14} style={{ color: isActive ? '#ffffff' : 'var(--neon-cyan)' }} />
-                <span style={{ fontSize: '0.78rem', fontWeight: isActive ? 'bold' : 'normal' }}>{p.name}</span>
-              </button>
-            );
-          })}
-
-          <div style={{ marginTop: 'auto', padding: '12px 8px 0 8px', borderTop: '1px solid rgba(17,24,39,0.08)', fontSize: '0.65rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-            <div>ENGINE: POWER_BI_v3</div>
-            <div>STATUS: AUTO_SYNC</div>
+      {/* Filter panel */}
+      <div style={styles.card}>
+        <div style={{
+          display: 'flex', justifyContent: 'space-between',
+          alignItems: 'center', gap: 10, flexWrap: 'wrap'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+            <Filter size={17} color={C.cyan} />
+            <strong style={{ fontSize: 13 }}>Dataset Filters</strong>
+            <span className="dl-pill">
+              {Object.keys(activeFilters).length} active
+            </span>
           </div>
+          <button
+            className="dl-no-print"
+            type="button"
+            onClick={() => setShowFilters((value) => !value)}
+            style={{ ...styles.button, background: 'transparent', color: 'var(--text-primary)' }}
+          >
+            {showFilters ? 'Hide filters' : 'Show filters'}
+            <ChevronRight size={14} style={{
+              transform: showFilters ? 'rotate(90deg)' : 'none',
+              transition: '.2s'
+            }} />
+          </button>
         </div>
 
-        {/* Right Dynamic Page Content */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          
+        {showFilters && (
+          <div className="dl-no-print" style={{
+            display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 16,
+            alignItems: 'end'
+          }}>
+            {dateFilterColumn && (
+              <>
+                <label className="dl-control">
+                  <span><CalendarDays size={12} style={{ verticalAlign: 'middle' }} /> Date from</span>
+                  <input
+                    type="date"
+                    style={styles.input}
+                    value={draftFilters[dateFilterColumn]?.start || ''}
+                    onChange={(event) => updateDraftFilter(dateFilterColumn, {
+                      ...draftFilters[dateFilterColumn],
+                      start: event.target.value
+                    })}
+                  />
+                </label>
+                <label className="dl-control">
+                  Date to
+                  <input
+                    type="date"
+                    style={styles.input}
+                    value={draftFilters[dateFilterColumn]?.end || ''}
+                    onChange={(event) => updateDraftFilter(dateFilterColumn, {
+                      ...draftFilters[dateFilterColumn],
+                      end: event.target.value
+                    })}
+                  />
+                </label>
+              </>
+            )}
+
+            {filterColumns.map(({ label, column }) => (
+              <label className="dl-control" key={column}>
+                {label}
+                <select
+                  style={styles.input}
+                  value={draftFilters[column] || ''}
+                  onChange={(event) => updateDraftFilter(column, event.target.value)}
+                >
+                  <option value="">All</option>
+                  {safeArray(filterChoices[column]).map((value) => (
+                    <option key={value} value={value}>{value}</option>
+                  ))}
+                </select>
+              </label>
+            ))}
+
+            <button
+              type="button"
+              onClick={() => applyFilters()}
+              disabled={filterLoading}
+              style={{
+                ...styles.button, background: C.blue, color: '#fff',
+                border: 0, opacity: filterLoading ? .6 : 1
+              }}
+            >
+              <CheckCircle2 size={14} />
+              {filterLoading ? 'Applying...' : 'Apply Filters'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setDraftFilters({});
+                applyFilters({});
+              }}
+              disabled={filterLoading}
+              style={{ ...styles.button, background: 'transparent', color: 'var(--text-primary)' }}
+            >
+              <X size={14} /> Clear
+            </button>
+          </div>
+        )}
+        {filterError && (
+          <p role="alert" style={{ color: C.red, fontSize: 12, marginTop: 10 }}>
+            {filterError}
+          </p>
+        )}
+      </div>
+
+      {/* Report navigation and content */}
+      <div className="dl-sidebar">
+        <aside style={{
+          ...styles.card,
+          padding: 12,
+          position: 'sticky',
+          top: 12
+        }} className="dl-no-print">
+          <div style={{
+            padding: '6px 8px 12px',
+            fontSize: 10, fontWeight: 800, color: 'var(--text-muted)',
+            letterSpacing: '.12em'
+          }}>
+            REPORT NAVIGATION
+          </div>
+
+          <div style={{ position: 'relative', marginBottom: 10 }}>
+            <Search size={14} style={{
+              position: 'absolute', left: 10, top: 11,
+              color: 'var(--text-muted)'
+            }} />
+            <input
+              value={reportSearch}
+              onChange={(event) => setReportSearch(event.target.value)}
+              placeholder="Find a report..."
+              style={{ ...styles.input, paddingLeft: 31 }}
+            />
+          </div>
+
+          <div className="dl-nav-list" style={{
+            display: 'flex', flexDirection: 'column', gap: 4
+          }}>
+            {filteredPages.map((page) => {
+              const Icon = page.icon;
+              return (
+                <button
+                  type="button"
+                  key={page.id}
+                  onClick={() => setActivePage(page.id)}
+                  className={`dl-nav-item ${activePage === page.id ? 'active' : ''}`}
+                >
+                  <Icon size={16} />
+                  <span style={{ fontSize: 12, fontWeight: 700 }}>{page.name}</span>
+                  {activePage === page.id && <ChevronRight size={14} style={{ marginLeft: 'auto' }} />}
+                </button>
+              );
+            })}
+          </div>
+
+          <div style={{
+            borderTop: '1px solid var(--border-glow,rgba(148,163,184,.15))',
+            marginTop: 15, padding: '12px 7px 3px'
+          }}>
+            <div style={{ fontSize: 10, color: C.green, fontWeight: 800 }}>
+              <CheckCircle2 size={12} style={{ verticalAlign: 'middle', marginRight: 5 }} />
+              DATA PROFILE LOADED
+            </div>
+            <div style={{ ...styles.muted, marginTop: 5 }}>
+              Dataset ID: {String(profile.dataset_id || 'Unavailable').slice(0, 15)}
+            </div>
+          </div>
+        </aside>
+
+        <main style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+          <div style={{
+            display: 'flex', justifyContent: 'space-between',
+            alignItems: 'center', flexWrap: 'wrap', gap: 10
+          }}>
+            <div>
+              <div style={{
+                fontSize: 10, fontWeight: 800,
+                color: C.cyan, letterSpacing: '.12em'
+              }}>
+                REPORT / {String(activePage).padStart(2, '0')}
+              </div>
+              <div style={{ fontSize: 20, fontWeight: 850, marginTop: 3 }}>
+                {activePageInfo?.name}
+              </div>
+              <div style={styles.muted}>{activePageInfo?.subtitle}</div>
+            </div>
+            <span className="dl-pill">
+              <Activity size={12} style={{ marginRight: 5 }} />
+              Dataset analysis
+            </span>
+          </div>
+
           <AnimatePresence mode="wait">
             <motion.div
               key={activePage}
-              initial={{ opacity: 0, y: 5 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -5 }}
-              transition={{ duration: 0.2 }}
-              style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '16px' }}
+              transition={{ duration: .2 }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
             >
-              
-              {/* PAGE 1: Executive Overview */}
+
+              {/* PAGE 1 */}
               {activePage === 1 && (
                 <>
-                  {/* AUTO KPI SECTION */}
-                  <div className="grid-cols-4" style={{ gap: '12px' }}>
-                    {kpis.map((kpi) => (
-                      <div 
-                        key={kpi.id} 
-                        className="glass-card" 
-                        style={{ padding: '14px 16px', borderRadius: '12px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: '90px' }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)', fontSize: '0.7rem', fontWeight: 'bold' }}>
-                          <span title={kpi.detail || ''}>{kpi.label.toUpperCase()}</span>
-                          <span style={{ color: kpi.color }}>●</span>
-                        </div>
-                        <div style={{ fontSize: '1.2rem', fontWeight: 'bold', margin: '4px 0', color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>
-                          {kpi.value}
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.65rem' }}>
-                          <span style={{ color: 'var(--text-muted)', fontWeight: 'bold' }}>{kpi.detail || 'Calculated from uploaded data'}</span>
-                          
-                          {/* Mini sparkline */}
-                          <svg width="45" height="15" style={{ overflow: 'visible' }}>
-                            <path
-                              d={kpi.sparkline.length ? `M ${kpi.sparkline.map((val, i) => `${(i * 45) / 6}, ${13 - (val / Math.max(...kpi.sparkline)) * 10}`).join(' L ')}` : ''}
-                              fill="none"
-                              stroke={kpi.color}
-                              strokeWidth="1.5"
-                              strokeLinecap="round"
-                            />
-                          </svg>
-                        </div>
-                      </div>
+                  <div className="dl-grid-kpi">
+                    {kpis.map((item, index) => (
+                      <KpiCard key={item.id} item={item} index={index} />
                     ))}
                   </div>
 
-                  {/* AI REPORT GENERATOR */}
-                  <div className="glass-card" style={{ padding: '16px 20px', borderRadius: '16px', background: 'rgba(101, 88, 232, 0.04)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                      <Sparkles size={14} className="glow-cyan" />
-                      <span style={{ fontSize: '0.75rem', fontWeight: 'bold', color: 'var(--neon-gold)', fontFamily: 'var(--font-mono)' }}>AUTOGENERATED REPORT SUMMARY</span>
-                    </div>
-                    <p style={{ fontSize: '0.88rem', lineHeight: '1.5', color: 'var(--text-secondary)' }}>
-                      <strong>Executive Summary:</strong> {dataProfile.rows.toLocaleString()} rows and {dataProfile.columns_count} columns were profiled. Missing cells: {dataProfile.missing_cells.toLocaleString()}; duplicate rows: {dataProfile.duplicate_rows.toLocaleString()}. Forecasts remain unavailable unless the uploaded data contains sufficient time-series observations.
+                  <div style={styles.card}>
+                    <SectionTitle
+                      icon={Sparkles}
+                      title="Executive Summary"
+                      subtitle="Automated overview of your uploaded dataset"
+                    />
+                    <p style={{
+                      color: 'var(--text-secondary)', fontSize: 13,
+                      lineHeight: 1.8, margin: 0
+                    }}>
+                      Your dataset <strong>{profile.name || 'uploaded file'}</strong> contains{' '}
+                      <strong>{formatNumber(profile.rows)} records</strong> and{' '}
+                      <strong>{formatNumber(profile.columns_count)} fields</strong>.
+                      The profiling process identified{' '}
+                      <strong>{formatNumber(profile.missing_cells)} missing cells</strong> and{' '}
+                      <strong>{formatNumber(profile.duplicate_rows)} duplicate rows</strong>.
+                      {cats.length
+                        ? ` The leading detected category is ${cats[0]?.label || 'Unknown'}.`
+                        : ' No categorical distribution was identified.'}
                     </p>
-                    <details style={{ marginTop: '10px', fontSize: '0.75rem' }}>
-                      <summary style={{ cursor: 'pointer', color: 'var(--accent)', fontWeight: 700 }}>Statistical summary</summary>
-                      <div style={{ overflowX: 'auto', marginTop: '8px' }}>
-                        <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: '500px', textAlign: 'left' }}>
-                          <thead><tr>{['Column', 'Mean', 'Median', 'Std. dev.', 'Min', 'Max'].map((label) => <th key={label} style={{ padding: '6px', borderBottom: '1px solid var(--border-glow)' }}>{label}</th>)}</tr></thead>
-                          <tbody>
-                            {Object.entries(dataProfile.numeric_summaries || {}).map(([column, summary]) => (
-                              <tr key={column}>
-                                <td style={{ padding: '6px', borderBottom: '1px solid var(--border-glow)' }}>{column}</td>
-                                {['mean', '50%', 'std', 'min', 'max'].map((key) => (
-                                  <td key={key} style={{ padding: '6px', borderBottom: '1px solid var(--border-glow)', fontFamily: 'var(--font-mono)' }}>
-                                    {summary[key] == null ? '—' : Number(summary[key]).toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                                  </td>
-                                ))}
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </details>
+                    <div style={{
+                      display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 15
+                    }}>
+                      <span className="dl-pill">Rows: {formatNumber(profile.rows)}</span>
+                      <span className="dl-pill">Columns: {formatNumber(profile.columns_count)}</span>
+                      <span className="dl-pill">Missing: {formatNumber(profile.missing_cells)}</span>
+                      <span className="dl-pill">Duplicates: {formatNumber(profile.duplicate_rows)}</span>
+                    </div>
                   </div>
 
-                  {/* Main Overview Graphics */}
-                  <div className="overview-graphics" style={{ display: 'grid', gap: '16px' }}>
-                    <div className="glass-card" style={{ padding: '16px', height: '240px', display: 'flex', flexDirection: 'column' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Primary Data Trend</span>
-                        {timeSeries.length > 1 && (
-                          <div className="chart-type-toggle">
-                            {['line', 'area'].map((type) => (
-                              <button type="button" key={type} className={trendChartType === type ? 'active' : ''} onClick={() => setTrendChartType(type)}>
-                                {type === 'line' ? 'Line' : 'Area'}
-                              </button>
-                            ))}
+                  <div className="dl-grid-two">
+                    <div style={styles.card}>
+                      <SectionTitle
+                        icon={TrendingUp}
+                        title="Primary Data Trend"
+                        subtitle="Time-series observations detected in your dataset"
+                      />
+                      {timeSeries.length > 1 ? (
+                        <>
+                          <svg viewBox="0 0 200 75" style={{ width: '100%', height: 170 }}>
+                            {(() => {
+                              const values = timeSeries.map((point) => Number(point.value)).filter(Number.isFinite);
+                              const min = Math.min(...values);
+                              const max = Math.max(...values);
+                              const range = max - min || 1;
+                              const points = timeSeries.map((point, index) => {
+                                const x = 8 + index / Math.max(timeSeries.length - 1, 1) * 184;
+                                const y = 62 - ((Number(point.value) - min) / range) * 53;
+                                return `${x},${y}`;
+                              }).join(' ');
+                              return (
+                                <>
+                                  {[15, 35, 55].map((y) => (
+                                    <line key={y} x1="5" y1={y} x2="195" y2={y} stroke="var(--border-glow)" strokeDasharray="3 3" />
+                                  ))}
+                                  <polyline points={points} fill="none" stroke={C.cyan} strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round" />
+                                </>
+                              );
+                            })()}
+                          </svg>
+                          <div style={styles.muted}>
+                            {timeSeries.length} observed time-series points
                           </div>
-                        )}
-                      </div>
-                      <div style={{ flex: 1, marginTop: '12px' }}>
-                        <svg viewBox="0 0 200 65" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
-                          {timeSeries.length > 1 ? (
-                            <>
-                              {trendChartType === 'area' && <polygon points={`10,55 ${trendPoints} 190,55`} fill="var(--accent-soft)" />}
-                              <polyline points={trendPoints} fill="none" stroke="var(--neon-cyan)" strokeWidth="2.5" />
-                            </>
-                          ) : (
-                            <text x="10" y="35" fill="var(--text-secondary)" fontSize="7">Time-series data unavailable</text>
-                          )}
-                        </svg>
-                      </div>
+                        </>
+                      ) : (
+                        <EmptyState title="Time series unavailable" description="A date field with sufficient observations is needed for trend analysis." />
+                      )}
                     </div>
-                    <AiNarrator dataProfile={dataProfile} />
+                    <div style={styles.card}>
+                      <SectionTitle
+                        icon={Brain}
+                        title="AI Data Narrator"
+                        subtitle="Automated explanation of your dataset"
+                      />
+                      <AiNarrator dataProfile={profile} />
+                    </div>
+                  </div>
+
+                  <div style={styles.card}>
+                    <SectionTitle
+                      icon={Table2}
+                      title="Statistical Summary"
+                      subtitle="Descriptive statistics for detected numeric fields"
+                    />
+                    <div className="dl-table-wrap">
+                      <table className="dl-table">
+                        <thead>
+                          <tr>
+                            {['Column', 'Mean', 'Median', 'Std. Dev.', 'Min', 'Max'].map((item) => (
+                              <th key={item}>{item}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {Object.entries(profile.numeric_summaries || {}).map(([column, summary]) => (
+                            <tr key={column}>
+                              <td><strong>{column}</strong></td>
+                              {['mean', '50%', 'std', 'min', 'max'].map((key) => (
+                                <td key={key}>{formatNumber(summary?.[key])}</td>
+                              ))}
+                            </tr>
+                          ))}
+                          {!Object.keys(profile.numeric_summaries || {}).length && (
+                            <tr><td colSpan="6">No numeric statistical summary available.</td></tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 </>
               )}
 
-              {/* PAGE 2: Sales Analytics */}
+              {/* PAGE 2 */}
               {activePage === 2 && (
                 <>
-                  {!dataProfile.hasSales && (
-                    <div className="glass-card" style={{ padding: '12px', background: 'rgba(255, 77, 77, 0.08)', border: '1px solid rgba(255, 77, 77, 0.2)', color: 'var(--neon-red)', fontSize: '0.78rem', borderRadius: '8px' }}>
-                      <strong>Notice:</strong> No numeric measure was detected; measure-based analysis is unavailable for this dataset.
+                  {!profile.hasSales && (
+                    <div style={{
+                      ...styles.card, borderColor: `${C.orange}55`,
+                      color: C.orange, fontSize: 12
+                    }}>
+                      <CircleAlert size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                      No sales-specific business measures were detected. General category analysis may still be available.
                     </div>
                   )}
 
-                  <div className="grid-cols-2" style={{ gap: '16px' }}>
-                    
-                    {/* Category Revenue Bar Chart */}
-                    <div className="glass-card" style={{ padding: '16px', height: '240px', display: 'flex', flexDirection: 'column' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Category Record Share</span>
-                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '12px', justifyContent: 'center', marginTop: '12px' }}>
-                        {cats.slice(0, 5).map((item, idx) => (
-                          <div key={idx} style={{ fontSize: '0.78rem' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '3px' }}>
-                              <span>{item?.label || 'Unknown'}</span>
-                              <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 'bold' }}>{item?.value || '0%'}</span>
-                            </div>
-                            <div style={{ width: '100%', height: '6px', background: 'rgba(255,255,255,0.06)', borderRadius: '3px', overflow: 'hidden' }}>
-                              <div style={{ height: '100%', width: item?.value || '0%', background: item?.color || 'var(--neon-cyan)' }} />
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                  <div className="dl-grid-two">
+                    <div style={styles.card}>
+                      <SectionTitle icon={BarChart3} title="Category Distribution" subtitle="Top categories by record share" />
+                      <BarList items={cats.slice(0, 8).map((item) => ({
+                        ...item,
+                        total: Number(item.pct ?? parseFloat(item.value)) || 0
+                      }))} valueKey="total" color={C.blue} />
                     </div>
-
-                    {/* Product Performance (Waterfall Chart) */}
-                    <div className="glass-card" style={{ padding: '16px', height: '240px', display: 'flex', flexDirection: 'column' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Top Grouped Measure Totals</span>
-                      <div style={{ flex: 1, marginTop: '12px' }}>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', overflowY: 'auto' }}>
-                          {primaryGroups.slice(0, 5).map((item, index) => {
-                            const scale = Math.max(...primaryGroups.map((group) => Math.abs(Number(group.total) || 0)), 1);
-                            return (
-                              <div key={`${item.column}-${item.label}`} title={`${item.label}: ${Number(item.total).toLocaleString()}`} style={{ display: 'grid', gridTemplateColumns: 'minmax(75px, 0.8fr) 1.2fr auto', alignItems: 'center', gap: '8px', fontSize: '0.72rem' }}>
-                                <span><strong>{index === 0 ? 'Top: ' : ''}{item.label}</strong></span>
-                                <div style={{ height: '7px', background: 'var(--accent-soft)', borderRadius: '99px', overflow: 'hidden' }}>
-                                  <div style={{ width: `${Math.abs(Number(item.total) || 0) / scale * 100}%`, height: '100%', background: 'var(--neon-cyan)' }} />
-                                </div>
-                                <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--neon-cyan)' }}>{Number(item.total).toLocaleString()}</span>
-                              </div>
-                            );
-                          })}
-                          {!primaryGroups.length && <span style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>Grouped numeric analysis unavailable.</span>}
-                        </div>
-                      </div>
+                    <div style={styles.card}>
+                      <SectionTitle icon={TrendingUp} title="Top Grouped Measures" subtitle={primaryColumn || 'Primary numeric field'} />
+                      <BarList items={primaryGroups.slice(0, 8)} color={C.cyan} />
                     </div>
-
                   </div>
 
-                  <div className="grid-cols-3" style={{ gap: '16px' }}>
-                    {/* Top 10 Categories */}
-                    <div className="glass-card" style={{ padding: '16px', height: '200px', display: 'flex', flexDirection: 'column', gridColumn: 'span 2' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Top 10 Category Distribution</span>
-                      <div style={{ flex: 1, display: 'flex', alignItems: 'stretch', gap: '16px', justifyContent: 'flex-start', padding: '0 10px', marginTop: '12px', overflowX: 'auto' }}>
-                        {(() => {
-                          const top10Cats = cats.slice(0, 10);
-                          const maxPct = Math.max(...top10Cats.map(c => c.pct || 1), 1);
-                          return top10Cats.map((item, idx) => {
-                            const val = item.pct || 0;
-                            const heightPercent = (val / maxPct) * 100;
-                            const labelText = item?.label || '';
-                            const label = labelText.length > 7 ? labelText.substring(0, 6) + '..' : labelText;
-                            return (
-                              <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', width: '36px', height: '100%', flexShrink: 0 }} title={item.label}>
-                                <div style={{ flex: 1, width: '100%', display: 'flex', alignItems: 'flex-end' }}>
-                                  <div style={{ width: '100%', height: `${heightPercent}%`, background: `linear-gradient(to top, var(--primary), ${item.color || 'var(--neon-cyan)'})`, borderRadius: '4px', transition: 'height 0.4s' }} />
-                                </div>
-                                <span style={{ fontSize: '0.52rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%', textAlign: 'center' }}>{label}</span>
+                  <div style={styles.card}>
+                    <SectionTitle icon={Layers} title="Top 10 Category Breakdown" subtitle="Relative distribution of the leading categories" />
+                    {cats.length ? (
+                      <div style={{
+                        display: 'flex', alignItems: 'end', gap: 12,
+                        height: 190, overflowX: 'auto', padding: '12px 5px'
+                      }}>
+                        {cats.slice(0, 10).map((item, index) => {
+                          const pct = Number(item.pct) || 0;
+                          const max = Math.max(...cats.map((category) => Number(category.pct) || 0), 1);
+                          return (
+                            <div key={`${item.label}-${index}`} title={`${item.label}: ${pct}%`} style={{
+                              minWidth: 42, height: '100%', display: 'flex',
+                              flexDirection: 'column', alignItems: 'center', gap: 6
+                            }}>
+                              <span style={{ fontSize: 10, color: 'var(--text-secondary)' }}>{pct.toFixed(1)}%</span>
+                              <div style={{
+                                flex: 1, width: '100%', display: 'flex',
+                                alignItems: 'end', background: 'var(--accent-soft)',
+                                borderRadius: 6, overflow: 'hidden'
+                              }}>
+                                <motion.div
+                                  initial={{ height: 0 }}
+                                  animate={{ height: `${pct / max * 100}%` }}
+                                  style={{
+                                    width: '100%',
+                                    background: item.color || C.blue,
+                                    borderRadius: 6
+                                  }}
+                                />
                               </div>
-                            );
-                          });
-                        })()}
-                      </div>
-                    </div>
-
-                    {/* Revenue Distribution Pie Chart */}
-                    <div className="glass-card" style={{ padding: '16px', height: '200px', display: 'flex', flexDirection: 'column' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
-                        <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Category Share of Records</span>
-                        <div className="chart-type-toggle">
-                          {['pie', 'donut'].map((type) => (
-                            <button type="button" key={type} className={shareChartType === type ? 'active' : ''} onClick={() => setShareChartType(type)}>
-                              {type === 'pie' ? 'Pie' : 'Donut'}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginTop: '12px', flex: 1 }}>
-                        <div style={{ height: '100px', width: '100px', position: 'relative', flexShrink: 0 }}>
-                          <svg viewBox="0 0 36 36" style={{ width: '100%', height: '100%' }}>
-                            {shareChartType === 'donut' && <circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--border-glow)" strokeWidth="4" />}
-                            {(() => {
-                              let accumulatedPct = 0;
-                              return pieData.map((item, idx) => {
-                                const pct = item.pct || 0;
-                                const offset = -accumulatedPct;
-                                accumulatedPct += pct;
-                                return (
-                                  <circle
-                                    key={idx}
-                                    cx="18"
-                                    cy="18"
-                                    r="15.9"
-                                    fill="none"
-                                    stroke={item.color || 'var(--neon-cyan)'}
-                                    strokeWidth={shareChartType === 'pie' ? '31.8' : '4'}
-                                    strokeDasharray={`${pct} 100`}
-                                    strokeDashoffset={offset}
-                                  />
-                                );
-                              });
-                            })()}
-                          </svg>
-                          {shareChartType === 'donut' && <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', fontSize: '0.65rem', fontWeight: 'bold', fontFamily: 'var(--font-mono)' }}>SHARE</div>}
-                        </div>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: 1, justifyContent: 'center', overflow: 'hidden' }}>
-                          {pieData.map((item, idx) => (
-                            <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.7rem' }}>
-                              <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: item.color || 'var(--neon-cyan)', flexShrink: 0 }} />
-                              <span style={{ fontWeight: 'bold', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '80px' }} title={item.label}>
+                              <span style={{
+                                fontSize: 9, color: 'var(--text-muted)',
+                                maxWidth: 55, overflow: 'hidden',
+                                textOverflow: 'ellipsis', whiteSpace: 'nowrap'
+                              }}>
                                 {item.label}
                               </span>
-                              <span style={{ color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)', marginLeft: 'auto', flexShrink: 0 }}>
-                                {item.value}
-                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <EmptyState title="No categories detected" description="Categorical data is needed to generate this chart." />
+                    )}
+                  </div>
+
+                  <div style={styles.card}>
+                    <SectionTitle icon={BarChart3} title="Category Share" subtitle="Pie / donut visualization" />
+                    <div className="dl-no-print" style={{ display: 'flex', gap: 7, marginBottom: 12 }}>
+                      {['donut', 'pie'].map((type) => (
+                        <button
+                          type="button"
+                          key={type}
+                          onClick={() => setShareChartType(type)}
+                          style={{
+                            ...styles.button,
+                            background: shareChartType === type ? C.blue : 'transparent',
+                            color: shareChartType === type ? '#fff' : 'var(--text-primary)',
+                            border: 0
+                          }}
+                        >
+                          {type === 'pie' ? 'Pie' : 'Donut'}
+                        </button>
+                      ))}
+                    </div>
+                    {pieData.length ? (
+                      <div className="dl-grid-two" style={{ alignItems: 'center' }}>
+                        <div style={{ width: 190, height: 190, margin: 'auto', position: 'relative' }}>
+                          <svg viewBox="0 0 36 36" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}>
+                            {shareChartType === 'donut' && (
+                              <circle cx="18" cy="18" r="15.9" fill="none" stroke="var(--border-glow)" strokeWidth="5" />
+                            )}
+                            {(() => {
+                              let offset = 0;
+                              return pieData.map((item, index) => {
+                                const pct = Number(item.pct) || 0;
+                                const element = (
+                                  <circle
+                                    key={index}
+                                    cx="18" cy="18" r="15.9"
+                                    fill="none"
+                                    stroke={item.color || C.blue}
+                                    strokeWidth={shareChartType === 'pie' ? 31.8 : 5}
+                                    strokeDasharray={`${pct} ${100 - pct}`}
+                                    strokeDashoffset={-offset}
+                                  />
+                                );
+                                offset += pct;
+                                return element;
+                              });
+                            })()}
+                          </svg>
+                          {shareChartType === 'donut' && (
+                            <div style={{
+                              position: 'absolute', inset: 0,
+                              display: 'grid', placeItems: 'center',
+                              fontSize: 12, fontWeight: 800
+                            }}>SHARE</div>
+                          )}
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                          {pieData.map((item, index) => (
+                            <div key={index} style={{
+                              display: 'flex', alignItems: 'center',
+                              gap: 9, fontSize: 12
+                            }}>
+                              <span style={{
+                                width: 10, height: 10, borderRadius: 3,
+                                background: item.color || C.blue
+                              }} />
+                              <span style={{ flex: 1 }}>{item.label}</span>
+                              <strong>{item.value}</strong>
                             </div>
                           ))}
                         </div>
                       </div>
-                    </div>
+                    ) : (
+                      <EmptyState title="No distribution data" description="Category data is required." />
+                    )}
                   </div>
+
                   {(histogramBins.length > 0 || scatter.points?.length > 0) && (
-                    <div className="grid-cols-2" style={{ gap: '16px' }}>
+                    <div className="dl-grid-two">
                       {histogramBins.length > 0 && (
-                        <div className="glass-card" style={{ padding: '16px', minHeight: '210px' }}>
-                          <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Distribution · {histogramColumn}</span>
-                          <svg viewBox="0 0 220 120" role="img" aria-label={`Histogram of ${histogramColumn}`} style={{ width: '100%', height: '150px', marginTop: '8px' }}>
-                            {(() => {
-                              const maxCount = Math.max(...histogramBins.map((bin) => bin.count), 1);
-                              const slot = 200 / histogramBins.length;
-                              return histogramBins.map((bin, index) => {
-                                const height = (bin.count / maxCount) * 90;
-                                return (
-                                  <g key={`${bin.start}-${index}`}>
-                                    <title>{`${bin.label}: ${bin.count} records`}</title>
-                                    <rect x={10 + index * slot} y={100 - height} width={Math.max(slot - 2, 1)} height={height} rx="2" fill="var(--neon-cyan)" />
-                                    <text x={10 + index * slot + slot / 2} y="114" textAnchor="middle" fill="var(--text-muted)" fontSize="5">{bin.count}</text>
-                                  </g>
-                                );
-                              });
-                            })()}
-                            <line x1="10" y1="100" x2="210" y2="100" stroke="var(--border-glow)" />
-                          </svg>
+                        <div style={styles.card}>
+                          <SectionTitle icon={BarChart3} title="Numeric Distribution" subtitle={histogramColumn} />
+                          <div style={{ display: 'flex', alignItems: 'end', height: 130, gap: 5 }}>
+                            {histogramBins.map((bin, index) => {
+                              const max = Math.max(...histogramBins.map((item) => Number(item.count) || 0), 1);
+                              return (
+                                <div key={index} title={`${bin.label}: ${bin.count}`} style={{
+                                  flex: 1, height: '100%', display: 'flex',
+                                  alignItems: 'end', minWidth: 0
+                                }}>
+                                  <div style={{
+                                    width: '100%',
+                                    height: `${Number(bin.count) / max * 100}%`,
+                                    background: C.cyan,
+                                    borderRadius: '4px 4px 0 0'
+                                  }} />
+                                </div>
+                              );
+                            })}
+                          </div>
+                          <div style={styles.muted}>Histogram record frequency</div>
                         </div>
                       )}
                       {scatter.points?.length > 0 && (
-                        <div className="glass-card" style={{ padding: '16px', minHeight: '210px' }}>
-                          <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>{scatter.x_column} vs {scatter.y_column}</span>
-                          <svg viewBox="0 0 220 120" role="img" aria-label={`Scatter plot of ${scatter.x_column} and ${scatter.y_column}`} style={{ width: '100%', height: '150px', marginTop: '8px' }}>
+                        <div style={styles.card}>
+                          <SectionTitle icon={Activity} title="Scatter Analysis" subtitle={`${scatter.x_column} vs ${scatter.y_column}`} />
+                          <svg viewBox="0 0 220 120" style={{ width: '100%', height: 140 }}>
                             {(() => {
                               const xs = scatter.points.map((point) => Number(point.x));
                               const ys = scatter.points.map((point) => Number(point.y));
                               const minX = Math.min(...xs), maxX = Math.max(...xs);
                               const minY = Math.min(...ys), maxY = Math.max(...ys);
-                              return scatter.points.map((point, index) => {
-                                const x = 10 + ((Number(point.x) - minX) / (maxX - minX || 1)) * 200;
-                                const y = 100 - ((Number(point.y) - minY) / (maxY - minY || 1)) * 90;
-                                return <circle key={index} cx={x} cy={y} r="2.2" fill="var(--neon-violet)" fillOpacity="0.7"><title>{`${scatter.x_column}: ${point.x}; ${scatter.y_column}: ${point.y}`}</title></circle>;
-                              });
+                              return scatter.points.map((point, index) => (
+                                <circle
+                                  key={index}
+                                  cx={10 + (Number(point.x) - minX) / (maxX - minX || 1) * 200}
+                                  cy={105 - (Number(point.y) - minY) / (maxY - minY || 1) * 90}
+                                  r="2.5" fill={C.purple} fillOpacity=".75"
+                                >
+                                  <title>{`${point.x}, ${point.y}`}</title>
+                                </circle>
+                              ));
                             })()}
-                            <line x1="10" y1="100" x2="210" y2="100" stroke="var(--border-glow)" />
                           </svg>
                         </div>
                       )}
@@ -697,329 +1287,541 @@ export default function PowerBiDashboard({ dataProfile, onReset, onProfileChange
                 </>
               )}
 
-              {/* PAGE 3: Customer Analytics */}
+              {/* PAGE 3 */}
               {activePage === 3 && (
                 <>
-                  {!dataProfile.hasCustomers && (
-                    <div className="glass-card" style={{ padding: '12px', background: 'rgba(255, 77, 77, 0.08)', border: '1px solid rgba(255, 77, 77, 0.2)', color: 'var(--neon-red)', fontSize: '0.78rem', borderRadius: '8px' }}>
-                      <strong>AI Alert:</strong> Customer identifiers were not detected. Customer metrics are unavailable for this dataset.
+                  {!profile.hasCustomers && (
+                    <div style={{
+                      ...styles.card, color: C.orange, fontSize: 12
+                    }}>
+                      <CircleAlert size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                      No customer identifier was detected. Customer-specific analysis is limited.
                     </div>
                   )}
 
-                  <div className="grid-cols-2" style={{ gap: '16px' }}>
-                    
-                    {/* Customer coverage */}
-                    <div className="glass-card" style={{ padding: '16px', height: '240px', display: 'flex', flexDirection: 'column' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Customer Coverage</span>
-                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '8px', marginTop: '12px' }}>
-                        {dataProfile.hasCustomers ? (
-                          <>
-                            <strong style={{ fontSize: '1.6rem', color: 'var(--neon-cyan)' }}>{Number(dataProfile.businessMetrics.unique_customers || 0).toLocaleString()}</strong>
-                            <span style={{ color: 'var(--text-secondary)', fontSize: '0.78rem' }}>distinct values in {dataProfile.businessMetrics.customer_column || 'the detected customer field'}</span>
-                            <span style={{ color: 'var(--text-muted)', fontSize: '0.68rem' }}>Distinct identifiers do not by themselves establish retention or customer growth.</span>
-                          </>
-                        ) : <span style={{ color: 'var(--text-secondary)', fontSize: '0.78rem' }}>No customer identifier was detected in the uploaded columns.</span>}
+                  <div className="dl-grid-two">
+                    <div style={styles.card}>
+                      <SectionTitle icon={UserCheck} title="Customer Coverage" subtitle="Unique customer identifiers" />
+                      <div style={{ fontSize: 32, fontWeight: 850, color: C.cyan }}>
+                        {formatNumber(profile.businessMetrics?.unique_customers ?? profile.kpiData?.totalCustomers)}
                       </div>
+                      <p style={styles.muted}>
+                        {profile.hasCustomers
+                          ? `Detected customer field: ${profile.businessMetrics?.customer_column || 'Customer identifier'}`
+                          : 'A customer identifier is required to calculate unique customers.'}
+                      </p>
                     </div>
 
-                    {/* Retention availability */}
-                    <div className="glass-card" style={{ padding: '16px', height: '240px', display: 'flex', flexDirection: 'column' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Cohort Retention Analysis</span>
-                      <div style={{ flex: 1, display: 'flex', alignItems: 'center', marginTop: '12px', color: 'var(--text-secondary)', fontSize: '0.78rem', lineHeight: '1.5' }}>
-                        Cohort retention is not calculated. It requires a customer identifier and event dates grouped into comparable acquisition cohorts.
-                      </div>
-                    </div>
-
-                  </div>
-
-                  <div className="grid-cols-3" style={{ gap: '16px' }}>
-                    {/* Customer activity trend availability */}
-                    <div className="glass-card" style={{ padding: '16px', height: '200px', display: 'flex', flexDirection: 'column', gridColumn: 'span 2' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Customer Activity Trend</span>
-                      <div style={{ flex: 1, display: 'flex', alignItems: 'center', marginTop: '12px', color: 'var(--text-secondary)', fontSize: '0.78rem' }}>
-                        {dataProfile.hasCustomers && dataProfile.hasDates
-                          ? 'Date and customer fields were detected, but distinct customers by period are not currently calculated.'
-                          : 'A date field and customer identifier are both required; one or both are missing.'}
-                      </div>
-                    </div>
-
-                    {/* Conversion Funnel */}
-                    <div className="glass-card" style={{ padding: '16px', height: '200px', display: 'flex', flexDirection: 'column' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Conversion Funnel</span>
-                      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', marginTop: '12px', color: 'var(--text-secondary)', fontSize: '0.75rem' }}>
-                        Conversion metrics require event or funnel columns in the uploaded dataset.
-                      </div>
+                    <div style={styles.card}>
+                      <SectionTitle icon={TrendingUp} title="Customer Retention" subtitle="Cohort-based analysis" />
+                      <EmptyState
+                        title="Retention not calculated"
+                        description="Cohort retention needs a customer identifier and event dates grouped into acquisition cohorts."
+                      />
                     </div>
                   </div>
 
+                  <div className="dl-grid-two">
+                    <div style={styles.card}>
+                      <SectionTitle icon={Activity} title="Customer Activity Trend" />
+                      <EmptyState
+                        title="Period-level customer activity unavailable"
+                        description={profile.hasCustomers && profile.hasDates
+                          ? 'The date and customer fields are detected, but distinct customers by period are not currently calculated.'
+                          : 'A date field and customer identifier are both required.'}
+                      />
+                    </div>
+                    <div style={styles.card}>
+                      <SectionTitle icon={Layers} title="Conversion Funnel" />
+                      <EmptyState
+                        title="Funnel data unavailable"
+                        description="Conversion analysis needs event, stage or funnel columns in the uploaded dataset."
+                      />
+                    </div>
+                  </div>
                 </>
               )}
 
-              {/* PAGE 4: Regional Analytics */}
+              {/* PAGE 4 */}
               {activePage === 4 && (
                 <>
-                  {!dataProfile.hasGeographic && (
-                    <div className="glass-card" style={{ padding: '12px', background: 'rgba(255, 77, 77, 0.08)', border: '1px solid rgba(255, 77, 77, 0.2)', color: 'var(--neon-red)', fontSize: '0.78rem', borderRadius: '8px' }}>
-                      <strong>AI Alert:</strong> Geographic fields were not detected. Regional metrics are unavailable for this dataset.
+                  {!profile.hasGeographic && (
+                    <div style={{
+                      ...styles.card, color: C.orange, fontSize: 12
+                    }}>
+                      <CircleAlert size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                      No geographic field was detected in this dataset.
                     </div>
                   )}
 
-                  <div className="grid-cols-2" style={{ gap: '16px' }}>
-                    
-                    {/* Geographic visualization availability */}
-                    <div className="glass-card" style={{ padding: '16px', height: '260px', display: 'flex', flexDirection: 'column' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Geographic Visualization</span>
-                      <div style={{ flex: 1, display: 'flex', alignItems: 'center', marginTop: '12px', padding: '16px', border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.06)', borderRadius: '12px', color: 'var(--text-secondary)', fontSize: '0.78rem', lineHeight: '1.5' }}>
-                        {dataProfile.hasGeographic
-                          ? 'Location labels were detected. A geographic map requires coordinates or a geocoding service; none are inferred here.'
-                          : 'No geographic field was detected in the uploaded dataset.'}
-                      </div>
+                  <div className="dl-grid-two">
+                    <div style={styles.card}>
+                      <SectionTitle icon={MapPin} title="Geographic Coverage" subtitle="Detected location fields" />
+                      {regionColumn ? (
+                        <>
+                          <div style={{ fontSize: 18, fontWeight: 800 }}>{regionColumn}</div>
+                          <p style={styles.muted}>
+                            Location labels are available. A geographic map requires coordinates or a geocoding service.
+                          </p>
+                        </>
+                      ) : (
+                        <EmptyState title="Location data unavailable" description="Add a region, city, country or state field for geographic analysis." />
+                      )}
                     </div>
 
-                    {/* Regional Performance Dashboard */}
-                    <div className="glass-card" style={{ padding: '16px', height: '260px', display: 'flex', flexDirection: 'column' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Regional Performance Metrics</span>
-                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '10px', justifyContent: 'center', marginTop: '12px', overflowY: 'auto' }}>
-                        {(regionalRevenueGroups.length ? regionalRevenueGroups : regionalGroups).slice(0, 5).map((region, index) => {
-                          const revenue = regionalRevenueGroups.find((item) => item.label === region.label);
-                          const profit = regionalProfitGroups.find((item) => item.label === region.label);
-                          return (
-                            <div key={region.label} style={{ display: 'grid', gridTemplateColumns: '72px 1fr', gap: '8px', alignItems: 'center', fontSize: '0.68rem', borderBottom: '1px solid var(--border-glow)', paddingBottom: '7px' }}>
-                              <strong>{region.label}</strong>
-                              <div style={{ display: 'grid', gap: '4px' }}>
-                                {revenue && (
-                                  <div title={`${region.label} revenue: ${Number(revenue.total).toLocaleString()}`} style={{ display: 'grid', gridTemplateColumns: '44px 1fr auto', alignItems: 'center', gap: '6px' }}>
-                                    <span style={{ color: 'var(--text-secondary)' }}>Revenue</span>
-                                    <div style={{ height: '5px', background: 'var(--accent-soft)', borderRadius: '9px', overflow: 'hidden' }}>
-                                      <div style={{ width: `${Math.abs(Number(revenue.total)) / maxRegionalRevenue * 100}%`, height: '100%', background: 'var(--neon-cyan)' }} />
-                                    </div>
-                                    <span>{Number(revenue.total).toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
-                                  </div>
-                                )}
-                                {profit && (
-                                  <div title={`${region.label} profit: ${Number(profit.total).toLocaleString()}`} style={{ display: 'grid', gridTemplateColumns: '44px 1fr auto', alignItems: 'center', gap: '6px' }}>
-                                    <span style={{ color: 'var(--text-secondary)' }}>Profit</span>
-                                    <div style={{ height: '5px', background: 'var(--accent-soft)', borderRadius: '9px', overflow: 'hidden' }}>
-                                      <div style={{ width: `${Math.abs(Number(profit.total)) / maxRegionalProfit * 100}%`, height: '100%', background: Number(profit.total) < 0 ? 'var(--neon-red)' : 'var(--neon-emerald)' }} />
-                                    </div>
-                                    <span>{Number(profit.total).toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
-                                  </div>
-                                )}
-                                {!revenue && !profit && <span>{Number(region.total).toLocaleString()} {region.numericColumn}</span>}
-                              </div>
-                            </div>
-                          );
-                        })}
-                        {!regionalGroups.length && !regionalRevenueGroups.length && <span style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>No grouped numeric totals are available for a detected geographic field.</span>}
-                      </div>
+                    <div style={styles.card}>
+                      <SectionTitle icon={BarChart3} title="Regional Performance" subtitle="Top regional measures" />
+                      <BarList
+                        items={(regionalRevenueGroups.length ? regionalRevenueGroups : regionalGroups).slice(0, 8)}
+                        color={C.cyan}
+                      />
                     </div>
-
                   </div>
 
-                  <div className="grid-cols-3" style={{ gap: '16px' }}>
-                    {/* Numeric correlations */}
-                    <div className="glass-card" style={{ padding: '16px', height: '200px', display: 'flex', flexDirection: 'column' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Numeric Correlation Heatmap</span>
-                      {correlationColumns.length > 1 ? (
-                        <div style={{ overflow: 'auto', marginTop: '8px' }}>
-                          <table style={{ borderCollapse: 'separate', borderSpacing: '2px', fontSize: '0.58rem' }}>
-                            <thead><tr><th />{correlationColumns.map((column) => <th key={column} title={column} style={{ maxWidth: '52px', overflow: 'hidden', textOverflow: 'ellipsis' }}>{column}</th>)}</tr></thead>
-                            <tbody>
-                              {correlationColumns.map((row) => (
-                                <tr key={row}>
-                                  <th title={row} style={{ maxWidth: '68px', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'left' }}>{row}</th>
-                                  {correlationColumns.map((column) => {
-                                    const value = Number(dataProfile.correlation?.[row]?.[column]);
-                                    return (
-                                      <td key={column} title={`${row} vs ${column}: ${Number.isFinite(value) ? value.toFixed(3) : 'unavailable'}`} style={{ width: '34px', height: '24px', textAlign: 'center', borderRadius: '3px', color: 'var(--text-primary)', background: Number.isFinite(value) ? `rgba(${value < 0 ? '117, 87, 213' : '66, 99, 235'}, ${0.08 + Math.abs(value) * 0.35})` : 'var(--bg-dark)' }}>
-                                        {Number.isFinite(value) ? value.toFixed(2) : '—'}
-                                      </td>
-                                    );
-                                  })}
+                  <div style={styles.card}>
+                    <SectionTitle icon={TrendingUp} title="Regional Revenue and Profit" />
+                    {(regionalRevenueGroups.length || regionalProfitGroups.length) ? (
+                      <div className="dl-table-wrap">
+                        <table className="dl-table">
+                          <thead>
+                            <tr>
+                              <th>Region</th>
+                              <th>Revenue</th>
+                              <th>Profit</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {(regionalRevenueGroups.length ? regionalRevenueGroups : regionalProfitGroups).slice(0, 15).map((item) => {
+                              const profit = regionalProfitGroups.find((group) => group.label === item.label);
+                              const revenue = regionalRevenueGroups.find((group) => group.label === item.label);
+                              return (
+                                <tr key={item.label}>
+                                  <td><strong>{item.label}</strong></td>
+                                  <td>{formatNumber(revenue?.total)}</td>
+                                  <td style={{ color: Number(profit?.total) < 0 ? C.red : C.green }}>
+                                    {formatNumber(profit?.total)}
+                                  </td>
                                 </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      ) : <span style={{ color: 'var(--text-secondary)', fontSize: '0.72rem', marginTop: '10px' }}>At least two numeric measures are needed for correlations.</span>}
-                    </div>
-
-                    {/* Regional measure share */}
-                    <div className="glass-card" style={{ padding: '16px', height: '200px', display: 'flex', flexDirection: 'column', gridColumn: 'span 2' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Top Regional Totals</span>
-                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '8px', marginTop: '12px' }}>
-                        {regionalGroups.slice(0, 4).map((item) => (
-                          <div key={item.label} style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', fontSize: '0.75rem' }}>
-                            <span>{item.label}</span><strong>{Number(item.total).toLocaleString()}</strong>
-                          </div>
-                        ))}
-                        {!regionalGroups.length && <span style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>Regional totals are unavailable for this schema.</span>}
+                              );
+                            })}
+                          </tbody>
+                        </table>
                       </div>
-                    </div>
+                    ) : (
+                      <EmptyState title="Regional measures unavailable" description="Regional numeric grouped totals were not returned by the dataset profiler." />
+                    )}
                   </div>
-                  {stackedItems.length > 0 && (
-                    <div className="glass-card" style={{ padding: '16px' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>
-                        {stacked.value_column} by {stacked.region_column} and {stacked.category_column}
-                      </span>
-                      <div style={{ display: 'grid', gap: '8px', marginTop: '12px' }}>
-                        {stackedRegions.map((region) => {
-                          const total = stackedItems.filter((item) => item.region === region).reduce((sum, item) => sum + Number(item.value || 0), 0);
-                          return (
-                            <div key={region} style={{ display: 'grid', gridTemplateColumns: '80px minmax(0, 1fr) 100px', gap: '8px', alignItems: 'center', fontSize: '0.68rem' }}>
-                              <strong>{region}</strong>
-                              <div style={{ display: 'flex', height: '12px', borderRadius: '3px', overflow: 'hidden', background: 'var(--bg-dark)' }}>
-                                {stackedCategories.map((category, index) => {
-                                  const value = stackedItems.find((item) => item.region === region && item.category === category)?.value || 0;
-                                  return value > 0 ? (
-                                    <div key={category} title={`${region} · ${category}: ${Number(value).toLocaleString()}`} style={{ width: `${Number(value) / maxStackedTotal * 100}%`, background: ['var(--neon-cyan)', 'var(--neon-violet)', 'var(--neon-emerald)', 'var(--neon-gold)', '#8C9AAF'][index % 5] }} />
-                                  ) : null;
+
+                  <div style={styles.card}>
+                    <SectionTitle icon={Activity} title="Numeric Correlation Analysis" subtitle="Relationships between detected numeric fields" />
+                    {Object.keys(profile.correlation || {}).length > 1 ? (
+                      <div className="dl-table-wrap">
+                        <table className="dl-table">
+                          <thead>
+                            <tr>
+                              <th>Field</th>
+                              {Object.keys(profile.correlation).slice(0, 8).map((column) => (
+                                <th key={column}>{column}</th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {Object.entries(profile.correlation).slice(0, 8).map(([row, values]) => (
+                              <tr key={row}>
+                                <td><strong>{row}</strong></td>
+                                {Object.keys(profile.correlation).slice(0, 8).map((column) => {
+                                  const value = Number(values?.[column]);
+                                  const valid = Number.isFinite(value);
+                                  return (
+                                    <td key={column} style={{
+                                      background: valid
+                                        ? `rgba(${value < 0 ? '139,92,246' : '6,182,212'},${.08 + Math.abs(value) * .35})`
+                                        : 'transparent'
+                                    }}>
+                                      {valid ? value.toFixed(2) : '—'}
+                                    </td>
+                                  );
                                 })}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <EmptyState title="Correlation matrix unavailable" description="At least two numeric measures are required." />
+                    )}
+                  </div>
+
+                  {stackedItems.length > 0 && (
+                    <div style={styles.card}>
+                      <SectionTitle
+                        icon={Layers}
+                        title="Regional Category Composition"
+                        subtitle={`${stacked.value_column || 'Measure'} by region and category`}
+                      />
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        {stackedRegions.map((region) => {
+                          const total = stackedItems
+                            .filter((item) => item.region === region)
+                            .reduce((sum, item) => sum + Number(item.value || 0), 0);
+                          const max = Math.max(...stackedRegions.map((name) =>
+                            stackedItems.filter((item) => item.region === name)
+                              .reduce((sum, item) => sum + Number(item.value || 0), 0)
+                          ), 1);
+                          return (
+                            <div key={region} style={{
+                              display: 'grid',
+                              gridTemplateColumns: '80px 1fr 85px',
+                              alignItems: 'center', gap: 10, fontSize: 11
+                            }}>
+                              <strong>{region}</strong>
+                              <div style={{
+                                display: 'flex', height: 12,
+                                borderRadius: 20, overflow: 'hidden',
+                                background: 'var(--accent-soft)'
+                              }}>
+                                <div style={{
+                                  width: `${total / max * 100}%`,
+                                  background: C.cyan,
+                                  borderRadius: 20
+                                }} />
                               </div>
-                              <span style={{ textAlign: 'right', fontFamily: 'var(--font-mono)' }}>{total.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                              <strong style={{ textAlign: 'right' }}>{formatNumber(total)}</strong>
                             </div>
                           );
                         })}
-                      </div>
-                      <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '10px', fontSize: '0.62rem', color: 'var(--text-secondary)' }}>
-                        {stackedCategories.map((category, index) => <span key={category}><i style={{ display: 'inline-block', width: '7px', height: '7px', marginRight: '4px', borderRadius: '2px', background: ['var(--neon-cyan)', 'var(--neon-violet)', 'var(--neon-emerald)', 'var(--neon-gold)', '#8C9AAF'][index % 5] }} />{category}</span>)}
                       </div>
                     </div>
                   )}
                 </>
               )}
 
-              {/* PAGE 5: Forecasting & Predictions */}
+              {/* PAGE 5 */}
               {activePage === 5 && (
                 <>
-                  <div className="grid-cols-2" style={{ gap: '16px' }}>
-                    
-                    {/* Forecast Control Panel */}
-                    <div className="glass-card" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Dataset Trend Forecast</span>
-                      <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.75rem' }}>
+                  <div className="dl-grid-two">
+                    <div style={styles.card}>
+                      <SectionTitle icon={TrendingUp} title="Forecast Configuration" subtitle="Select the dataset fields to project" />
+
+                      <label className="dl-control" style={{ marginBottom: 14 }}>
                         Date column
-                        <select className="glass-input" value={forecastDateColumn} onChange={(event) => { setForecastDateColumn(event.target.value); setForecastResult(null); }}>
-                          <option value="">Select a date field</option>
-                          {dateColumns.map((column) => <option key={column.name} value={column.name}>{column.name}</option>)}
+                        <select
+                          style={styles.input}
+                          value={forecastDateColumn}
+                          onChange={(event) => {
+                            setForecastDateColumn(event.target.value);
+                            setForecastResult(null);
+                          }}
+                        >
+                          <option value="">Select date field</option>
+                          {dateColumns.map((column) => (
+                            <option key={column.name} value={column.name}>{column.name}</option>
+                          ))}
                         </select>
                       </label>
-                      <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.75rem' }}>
+
+                      <label className="dl-control" style={{ marginBottom: 14 }}>
                         Numeric measure
-                        <select className="glass-input" value={forecastTargetColumn} onChange={(event) => { setForecastTargetColumn(event.target.value); setForecastResult(null); }}>
-                          <option value="">Select a numeric measure</option>
-                          {numericColumns.map((column) => <option key={column.name} value={column.name}>{column.name}</option>)}
+                        <select
+                          style={styles.input}
+                          value={forecastTargetColumn}
+                          onChange={(event) => {
+                            setForecastTargetColumn(event.target.value);
+                            setForecastResult(null);
+                          }}
+                        >
+                          <option value="">Select numeric measure</option>
+                          {numericColumns.map((column) => (
+                            <option key={column.name} value={column.name}>{column.name}</option>
+                          ))}
                         </select>
                       </label>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.75rem' }}>
+
+                      <label className="dl-control" style={{ marginBottom: 16 }}>
                         Forecast periods
-                        <select className="glass-input" value={forecastPeriods} onChange={(event) => setForecastPeriods(Number(event.target.value))}>
-                          {[1, 3, 6, 12].map((period) => <option key={period} value={period}>{period}</option>)}
+                        <select
+                          style={styles.input}
+                          value={forecastPeriods}
+                          onChange={(event) => setForecastPeriods(Number(event.target.value))}
+                        >
+                          {[1, 3, 6, 12].map((period) => (
+                            <option key={period} value={period}>{period} periods</option>
+                          ))}
                         </select>
                       </label>
-                      <button type="button" className="btn-primary" onClick={runForecast} disabled={forecastLoading || !dateColumns.length || !numericColumns.length}>
-                        {forecastLoading ? 'Calculating…' : 'Calculate forecast'}
+
+                      <button
+                        type="button"
+                        onClick={runForecast}
+                        disabled={forecastLoading || !dateColumns.length || !numericColumns.length}
+                        style={{
+                          ...styles.button,
+                          width: '100%',
+                          padding: 12,
+                          background: C.blue,
+                          color: '#fff',
+                          border: 0,
+                          opacity: forecastLoading ? .6 : 1
+                        }}
+                      >
+                        <TrendingUp size={15} />
+                        {forecastLoading ? 'Calculating forecast...' : 'Generate Forecast'}
                       </button>
-                      {forecastError && <p role="alert" style={{ color: 'var(--neon-red)', fontSize: '0.75rem' }}>{forecastError}</p>}
-                      {!dateColumns.length || !numericColumns.length
-                        ? <p style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>Forecasting requires a detected date and numeric measure.</p>
-                        : <p style={{ color: 'var(--text-muted)', fontSize: '0.68rem' }}>Holt linear exponential smoothing uses uploaded observations. Forecast intervals are approximate, not guarantees.</p>}
+
+                      {forecastError && (
+                        <p role="alert" style={{ color: C.red, fontSize: 12 }}>
+                          {forecastError}
+                        </p>
+                      )}
+
+                      {(!dateColumns.length || !numericColumns.length) && (
+                        <p style={styles.muted}>
+                          Forecasting requires at least one detected date field and one numeric field.
+                        </p>
+                      )}
+
+                      <p style={{ ...styles.muted, lineHeight: 1.6, marginTop: 12 }}>
+                        Forecast projections are model estimates based on historical observations. Prediction intervals are approximate and not guarantees.
+                      </p>
                     </div>
 
-                    {/* Forecast chart from API response */}
-                    <div className="glass-card" style={{ padding: '16px', minHeight: '240px', display: 'flex', flexDirection: 'column' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>Historical Values & Projection</span>
-                      <div style={{ flex: 1, marginTop: '12px', display: 'flex', flexDirection: 'column' }}>
-                        <svg viewBox="0 0 200 65" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
-                          {historyPoints && <polyline points={historyPoints} fill="none" stroke="var(--neon-cyan)" strokeWidth="2" />}
-                          {forecastPoints && <polyline points={forecastPoints} fill="none" stroke="var(--neon-gold)" strokeWidth="2.5" strokeDasharray="3 2" />}
-                          {!forecastResult && <text x="10" y="35" fill="var(--text-secondary)" fontSize="7">Run a forecast to see dataset-derived projections.</text>}
-                        </svg>
-                        {forecastResult && (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', marginTop: '8px', fontSize: '0.68rem', color: 'var(--text-secondary)' }}>
-                            <strong>{forecastResult.target_column} · {forecastResult.frequency} cadence · {forecastResult.method}</strong>
-                            {forecastValues.map((item) => (
-                              <div key={item.date} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                                <span>{item.date.slice(0, 10)}</span>
-                                <span>{Number(item.value).toLocaleString()} ({Number(item.lower).toLocaleString()}–{Number(item.upper).toLocaleString()})</span>
-                              </div>
+                    <div style={styles.card}>
+                      <SectionTitle icon={Activity} title="Forecast Visualization" subtitle="Historical observations and future projections" />
+                      {forecastResult ? (
+                        <>
+                          <svg viewBox="0 0 200 65" style={{ width: '100%', height: 160 }}>
+                            {[10, 30, 50].map((y) => (
+                              <line key={y} x1="5" y1={y} x2="195" y2={y} stroke="var(--border-glow)" strokeDasharray="3 3" />
                             ))}
+                            {historyPoints && (
+                              <polyline points={historyPoints} fill="none" stroke={C.cyan} strokeWidth="2.5" />
+                            )}
+                            {forecastPoints && (
+                              <polyline points={forecastPoints} fill="none" stroke={C.orange} strokeWidth="2.5" strokeDasharray="4 3" />
+                            )}
+                          </svg>
+                          <div style={{
+                            display: 'flex', flexWrap: 'wrap',
+                            gap: 12, fontSize: 11, marginBottom: 10
+                          }}>
+                            <span style={{ color: C.cyan }}>● Historical</span>
+                            <span style={{ color: C.orange }}>● Forecast</span>
                           </div>
-                        )}
-                      </div>
+                          <div style={styles.muted}>
+                            {forecastResult.target_column} · {forecastResult.frequency} · {forecastResult.method}
+                          </div>
+                        </>
+                      ) : (
+                        <EmptyState title="No forecast generated" description="Configure the fields and click Generate Forecast to calculate projections." />
+                      )}
                     </div>
-
                   </div>
 
-                  <div className="grid-cols-4" style={{ gap: '12px' }}>
+                  {forecastResult && (
+                    <div style={styles.card}>
+                      <div style={{
+                        display: 'flex', justifyContent: 'space-between',
+                        alignItems: 'center', flexWrap: 'wrap', gap: 10
+                      }}>
+                        <SectionTitle icon={Table2} title="Forecast Results" subtitle="Predicted values and approximate intervals" />
+                        <button
+                          type="button"
+                          onClick={() => exportCSV(forecastValues, 'datalensai-forecast.csv')}
+                          style={{ ...styles.button, background: 'transparent', color: 'var(--text-primary)' }}
+                        >
+                          <Download size={14} /> Export CSV
+                        </button>
+                      </div>
+                      <div className="dl-table-wrap">
+                        <table className="dl-table">
+                          <thead>
+                            <tr>
+                              <th>Period</th>
+                              <th>Forecast</th>
+                              <th>Lower Estimate</th>
+                              <th>Upper Estimate</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {forecastValues.map((item, index) => (
+                              <tr key={item.date || index}>
+                                <td>{String(item.date || '').slice(0, 10)}</td>
+                                <td><strong>{formatNumber(item.value)}</strong></td>
+                                <td>{formatNumber(item.lower)}</td>
+                                <td>{formatNumber(item.upper)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="dl-grid-three">
                     {[
-                      { label: "Forecast status", val: forecastResult ? "Calculated" : "Not run", desc: "Uses the selected dataset columns" },
-                      { label: "Numeric measure", val: forecastResult?.target_column || dataProfile.primaryNumericColumn || "Unavailable", desc: "Selected from uploaded schema" },
-                      { label: "Historical points", val: forecastResult ? forecastHistory.length.toLocaleString() : timeSeries.length.toLocaleString(), desc: "Observed values used by the trend model" },
-                      { label: "Dataset", val: dataProfile.dataset_id.slice(0, 8), desc: "Current dataset only" }
-                    ].map((m, i) => (
-                      <div key={i} className="glass-card" style={{ padding: '12px', borderRadius: '8px', textAlign: 'center' }}>
-                        <span style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>{m.label}</span>
-                        <div style={{ fontSize: '1rem', fontWeight: 'bold', margin: '2px 0', fontFamily: 'var(--font-mono)', color: 'var(--neon-cyan)' }}>{m.val}</div>
-                        <span style={{ fontSize: '0.55rem', color: 'var(--text-muted)' }}>{m.desc}</span>
+                      ['Forecast status', forecastResult ? 'Calculated' : 'Not run'],
+                      ['Historical points', forecastResult ? forecastHistory.length : timeSeries.length],
+                      ['Projection periods', forecastResult ? forecastValues.length : forecastPeriods]
+                    ].map(([label, value]) => (
+                      <div key={label} style={{ ...styles.card, textAlign: 'center' }}>
+                        <div style={styles.muted}>{label}</div>
+                        <div style={{ fontSize: 21, fontWeight: 850, color: C.cyan, marginTop: 7 }}>
+                          {value}
+                        </div>
                       </div>
                     ))}
                   </div>
                 </>
               )}
 
-              {/* PAGE 6: AI Insights & Recommendations */}
+              {/* PAGE 6 */}
               {activePage === 6 && (
-                <div className="insights-chat-layout" style={{ display: 'grid', gap: '16px' }}>
-                  
-                  {/* AI Insight Engine Answers */}
-                  <div className="glass-card" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold', borderBottom: '1px solid rgba(17,24,39,0.08)', paddingBottom: '8px' }}>
-                      AI Insight Engine Answers
-                    </span>
-                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                      <input className="glass-input" placeholder="Search insights" value={insightSearch} onChange={(event) => setInsightSearch(event.target.value)} style={{ flex: 1, minWidth: '150px', padding: '7px 10px' }} />
-                      <select className="glass-input" value={insightFilter} onChange={(event) => setInsightFilter(event.target.value)} style={{ padding: '7px 10px' }}>
-                        {insightCategories.map((category) => <option key={category}>{category}</option>)}
+                <>
+                  <div style={styles.card}>
+                    <SectionTitle icon={Sparkles} title="AI Insight Engine" subtitle="Dataset-supported findings and recommended next steps" />
+
+                    <div className="dl-no-print" style={{
+                      display: 'flex', gap: 8, flexWrap: 'wrap',
+                      marginBottom: 15
+                    }}>
+                      <div style={{ position: 'relative', flex: 1, minWidth: 160 }}>
+                        <Search size={14} style={{
+                          position: 'absolute', left: 10, top: 11,
+                          color: 'var(--text-muted)'
+                        }} />
+                        <input
+                          value={insightSearch}
+                          onChange={(event) => setInsightSearch(event.target.value)}
+                          placeholder="Search insights..."
+                          style={{ ...styles.input, paddingLeft: 31 }}
+                        />
+                      </div>
+
+                      <select
+                        style={{ ...styles.input, width: 'auto', minWidth: 110 }}
+                        value={insightFilter}
+                        onChange={(event) => setInsightFilter(event.target.value)}
+                      >
+                        {insightCategories.map((category) => (
+                          <option key={category} value={category}>{category}</option>
+                        ))}
                       </select>
-                      <button type="button" className="btn-secondary" onClick={exportInsights} style={{ padding: '7px 10px' }}>Export</button>
+
+                      <button
+                        type="button"
+                        onClick={exportInsights}
+                        disabled={!visibleInsights.length}
+                        style={{ ...styles.button, background: 'transparent', color: 'var(--text-primary)' }}
+                      >
+                        <Download size={14} /> Export JSON
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => exportCSV(visibleInsights, 'datalensai-insights.csv')}
+                        disabled={!visibleInsights.length}
+                        style={{ ...styles.button, background: 'transparent', color: 'var(--text-primary)' }}
+                      >
+                        <FileText size={14} /> CSV
+                      </button>
                     </div>
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', overflowY: 'auto', maxHeight: '380px' }}>
-                      {visibleInsights.length ? visibleInsights.map((item, idx) => (
-                        <details key={`${item.category}-${idx}`} style={{ fontSize: '0.8rem', borderLeft: `2px solid ${item.importance === 'High' || item.importance === 'Critical' ? 'var(--neon-red)' : 'var(--neon-cyan)'}`, paddingLeft: '8px' }}>
-                          <summary style={{ cursor: 'pointer', fontWeight: 'bold', color: 'var(--text-primary)' }}>
-                            {item.title} <span style={{ color: 'var(--text-muted)', fontSize: '0.68rem' }}>({item.importance})</span>
-                          </summary>
-                          <p style={{ color: 'var(--text-secondary)', lineHeight: '1.4', margin: '6px 0' }}>{item.explanation}</p>
-                          <p style={{ color: 'var(--text-secondary)', lineHeight: '1.4', margin: 0 }}><strong>Next step:</strong> {item.action}</p>
-                          <pre style={{ fontSize: '0.65rem', whiteSpace: 'pre-wrap', color: 'var(--text-muted)' }}>{JSON.stringify(item.metric)}</pre>
-                          <p style={{ color: 'var(--text-muted)', fontSize: '0.68rem', marginTop: '6px' }}>Evidence is calculated from the uploaded dataset.</p>
-                        </details>
-                      )) : (
-                        <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
-                          No dataset-supported business insights were found. Add relevant numeric, categorical, customer, region, or date fields to enable more analysis.
-                        </div>
+                    <div style={{
+                      display: 'flex', flexDirection: 'column',
+                      gap: 11, maxHeight: 470, overflowY: 'auto'
+                    }}>
+                      {visibleInsights.length ? visibleInsights.map((item, index) => {
+                        const critical = ['high', 'critical'].includes(
+                          String(item.importance || '').toLowerCase()
+                        );
+                        return (
+                          <details
+                            key={`${item.category}-${index}`}
+                            style={{
+                              border: '1px solid var(--border-glow,rgba(148,163,184,.15))',
+                              borderLeft: `3px solid ${critical ? C.orange : C.cyan}`,
+                              borderRadius: 10,
+                              padding: 13
+                            }}
+                          >
+                            <summary style={{
+                              cursor: 'pointer', fontWeight: 800,
+                              fontSize: 12, listStylePosition: 'inside'
+                            }}>
+                              {item.title || 'Dataset Insight'}
+                              <span className="dl-pill" style={{ marginLeft: 8 }}>
+                                {item.importance || 'Informational'}
+                              </span>
+                            </summary>
+                            <p style={{
+                              fontSize: 12, color: 'var(--text-secondary)',
+                              lineHeight: 1.7, marginTop: 12
+                            }}>
+                              {item.explanation || 'No explanation provided.'}
+                            </p>
+                            {item.action && (
+                              <div style={{
+                                background: 'var(--accent-soft,rgba(99,102,241,.08))',
+                                borderRadius: 8, padding: 11, fontSize: 12,
+                                lineHeight: 1.6
+                              }}>
+                                <strong><ArrowUpRight size={13} style={{ verticalAlign: 'middle' }} /> Recommended action:</strong>
+                                <div style={{ marginTop: 4 }}>{item.action}</div>
+                              </div>
+                            )}
+                            {item.metric != null && (
+                              <pre style={{
+                                fontSize: 10, whiteSpace: 'pre-wrap',
+                                color: 'var(--text-muted)', marginTop: 9
+                              }}>
+                                {JSON.stringify(item.metric, null, 2)}
+                              </pre>
+                            )}
+                          </details>
+                        );
+                      }) : (
+                        <EmptyState
+                          title="No matching insights"
+                          description="Try another search or category. Insights depend on the available dataset fields."
+                        />
                       )}
                     </div>
                   </div>
 
-                  {/* Neural Copilot chat */}
-                  <div style={{ height: '460px' }}>
-                    <DataChat
-                      datasetId={dataProfile.dataset_id}
-                      filters={activeFilters}
-                      worksheet={dataProfile.selected_worksheet}
-                    />
+                  <div style={styles.card}>
+                    <SectionTitle icon={Brain} title="DataLensAI Copilot" subtitle="Ask questions about your uploaded dataset" />
+                    <div style={{ minHeight: 460 }}>
+                      <DataChat
+                        datasetId={profile.dataset_id}
+                        filters={activeFilters}
+                        worksheet={profile.selected_worksheet}
+                      />
+                    </div>
                   </div>
-
-                </div>
+                </>
               )}
 
             </motion.div>
           </AnimatePresence>
 
-        </div>
+          {/* Footer */}
+          <div style={{
+            ...styles.card,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 10,
+            padding: '12px 16px'
+          }}>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+              DataLensAI · Automated Dataset Analytics
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: C.green }}>
+              <CheckCircle2 size={13} /> Report workspace active
+            </div>
+          </div>
+        </main>
       </div>
     </div>
   );

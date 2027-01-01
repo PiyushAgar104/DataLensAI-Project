@@ -4,10 +4,11 @@ import './Auth.css';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from './lib/supabase';
 import {
-  Mail, Lock, User, Eye, EyeOff, ArrowRight, BarChart3,
+  Mail, Lock, User, Eye, EyeOff, ArrowRight,
   CheckCircle2, Loader2, ShieldCheck, ArrowLeft, AlertCircle,
   Sparkles
 } from 'lucide-react';
+import BrandLogo from './components/BrandLogo';
 
 export default function Auth() {
   const [mode, setMode] = useState('login');
@@ -190,12 +191,7 @@ export default function Auth() {
 
       <section className="dl-brand-panel">
 
-        <div className="dl-brand">
-          <div className="dl-brand-mark">
-            <BarChart3 size={23} />
-          </div>
-          <span>DataLensAI</span>
-        </div>
+        <BrandLogo className="dl-brand" markSize={43} />
 
         <div className="dl-brand-content">
 
@@ -218,39 +214,13 @@ export default function Auth() {
             <div className="dl-preview-top">
               <span>Analytics overview</span>
 
-              <span className="dl-live">
-                <i /> LIVE WORKSPACE
-              </span>
+              <span className="dl-live">BUILT FOR YOUR DATA</span>
             </div>
 
-            <div className="dl-preview-stats">
-
-              <div className="dl-stat">
-                <small>Data insights</small>
-                <strong>2.4k</strong>
-                <em>↗ 12.8%</em>
-              </div>
-
-              <div className="dl-stat">
-                <small>Processed rows</small>
-                <strong>48.6k</strong>
-                <em>↗ 8.2%</em>
-              </div>
-
-              <div className="dl-stat">
-                <small>Data quality</small>
-                <strong>98.4%</strong>
-                <em>↗ 4.6%</em>
-              </div>
-
-            </div>
-
-            <div className="dl-chart" aria-label="Decorative analytics chart">
-              {[34, 48, 41, 68, 54, 78, 62, 91, 73, 100, 82, 94].map(
-                (h, i) => (
-                  <span key={i} style={{ height: `${h}%` }} />
-                )
-              )}
+            <div className="dl-preview-capabilities">
+              <div><strong>01</strong><span>Upload CSV or Excel</span></div>
+              <div><strong>02</strong><span>Review calculated findings</span></div>
+              <div><strong>03</strong><span>Build a report from your data</span></div>
             </div>
 
           </div>
@@ -292,10 +262,7 @@ export default function Auth() {
         >
 
           <div className="dl-mobile-brand">
-            <div className="dl-brand-mark">
-              <BarChart3 size={21} />
-            </div>
-            DataLensAI
+            <BrandLogo markSize={36} />
           </div>
 
           <div className="dl-form-icon">

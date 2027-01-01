@@ -472,7 +472,7 @@ export default function UploadSection({
     ];
 
     setUploadState('progress');
-    setProgress(20);
+    setProgress(0);
 
     setFileDetails({
       name,
@@ -833,7 +833,7 @@ export default function UploadSection({
                 color: 'var(--text-primary)',
               }}
             >
-              Analyzing dataset
+              Uploading and validating dataset
             </h3>
 
             <p
@@ -843,7 +843,7 @@ export default function UploadSection({
                 marginBottom: '20px',
               }}
             >
-              Processing{' '}
+              Transfer progress · validation starts after upload completes{' '}
               <code
                 style={{
                   color: 'var(--neon-cyan)',

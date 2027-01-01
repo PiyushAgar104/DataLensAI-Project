@@ -100,7 +100,7 @@ export function uploadDataset(files, signal, onProgress = () => {}) {
 
     xhr.upload.addEventListener('progress', (event) => {
       if (event.lengthComputable) {
-        onProgress(Math.round((event.loaded / event.total) * 90));
+        onProgress(Math.round((event.loaded / event.total) * 100));
       }
     });
 

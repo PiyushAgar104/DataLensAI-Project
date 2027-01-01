@@ -5,7 +5,7 @@ import {
   Sparkles, FileText, BarChart3, MapPin, TrendingUp, Layers,
   Database, UserCheck, Download, Search, RefreshCw, Filter,
   CalendarDays, ChevronRight, Printer, Activity, Table2,
-  CircleAlert, CheckCircle2, X, Brain, ArrowUpRight
+  AlertCircle as CircleAlert, CheckCircle2, X, Brain, ArrowUpRight
 } from 'lucide-react';
 import AiNarrator from './AiNarrator';
 import DataChat from '../components/DataChat';

@@ -607,12 +607,12 @@ button.overview-list-row:hover {
 }
 
 .dl-auth-page {
-  background: var(--bg-dark);
-  color: var(--text-primary);
+  background: var(--color-champagne);
+  color: var(--color-graphite);
 }
 
 .dl-brand-panel {
-  background: var(--color-graphite);
+  background: var(--color-champagne);
 }
 
 .dl-brand-panel::before,
@@ -620,16 +620,22 @@ button.overview-list-row:hover {
   display: none;
 }
 
-.dl-brand-content h1 span {
+.dl-brand-content h1 .dl-headline-graphite {
   background: none;
-  color: var(--color-sage);
+  color: var(--color-graphite);
+  -webkit-text-fill-color: currentColor;
+}
+
+.dl-brand-content h1 .dl-headline-emerald {
+  background: none;
+  color: var(--color-emerald);
   -webkit-text-fill-color: currentColor;
 }
 
 .dl-preview {
-  border-color: rgba(255, 254, 251, 0.17);
-  background: rgba(255, 254, 251, 0.07);
-  box-shadow: none;
+  border-color: var(--color-border);
+  background: var(--color-card);
+  box-shadow: 0 12px 32px var(--color-graphite-soft);
   backdrop-filter: none;
 }
 
@@ -657,7 +663,7 @@ button.overview-list-row:hover {
 }
 
 .dl-form-panel {
-  background: var(--bg-dark);
+  background: var(--color-champagne);
 }
 
 .dl-primary {
@@ -686,11 +692,11 @@ button.overview-list-row:hover {
 }
 
 .dl-brand .brand-wordmark {
-  color: var(--color-card);
+  color: var(--color-graphite);
 }
 
 .dl-brand .brand-wordmark > span {
-  color: var(--color-sage);
+  color: var(--color-emerald);
 }
 
 .configuration-page {

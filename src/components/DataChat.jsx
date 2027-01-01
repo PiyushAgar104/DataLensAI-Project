@@ -1,6 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Send, Sparkles, User, Bot } from 'lucide-react';
+import { Send, Sparkles } from 'lucide-react';
 import { askDataset } from '../services/api';
 
 const SUGGESTIONS = [
@@ -18,7 +17,7 @@ export default function DataChat({ datasetId, filters = {}, worksheet = null }) 
     {
       id: 'welcome',
       sender: 'bot',
-      text: "Dataset analysis is ready. Ask about totals, trends, data quality, or grouped performance.",
+      text: "Dataset calculations are ready. Ask about totals, trends, data quality, or grouped performance.",
       chartType: null
     }
   ]);
@@ -30,7 +29,7 @@ export default function DataChat({ datasetId, filters = {}, worksheet = null }) 
     setMessages([{
       id: `welcome-${datasetId}`,
       sender: 'bot',
-      text: 'Dataset indexed. Ask about totals, averages, missing values, duplicates, or available fields.',
+      text: 'Dataset loaded for supported calculations. Ask about totals, averages, missing values, duplicates, or available fields.',
       chartType: null,
     }]);
     setInputValue('');
@@ -47,7 +46,7 @@ export default function DataChat({ datasetId, filters = {}, worksheet = null }) 
 
   const handleSend = (textToSend) => {
     const text = textToSend || inputValue;
-    if (!text.trim()) return;
+    if (!text.trim() || isTyping) return;
 
     const userMsgId = Date.now().toString();
     setMessages(prev => [...prev, { id: userMsgId, sender: 'user', text }]);
@@ -60,14 +59,8 @@ export default function DataChat({ datasetId, filters = {}, worksheet = null }) 
       .finally(() => setIsTyping(false));
   };
 
-  const renderMiniChart = (type) => {
-    if (!type) return null;
-
-    return null;
-  };
-
   return (
-    <div className="glass-card" style={{ display: 'flex', flexDirection: 'column', height: '100%', borderRadius: '12px', overflow: 'hidden' }}>
+    <div className="glass-card dataset-chat" style={{ display: 'flex', flexDirection: 'column', height: '100%', borderRadius: '12px', overflow: 'hidden' }}>
       
       {/* Header */}
       <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-glow)', display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -75,8 +68,8 @@ export default function DataChat({ datasetId, filters = {}, worksheet = null }) 
           <Sparkles size={16} className="glow-cyan" />
         </div>
         <div>
-          <h3 style={{ fontSize: '0.95rem', fontWeight: 'bold' }}>LensIQ — Dataset Copilot</h3>
-          <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Answers calculated from the uploaded dataset</span>
+          <h3 style={{ fontSize: '0.95rem', fontWeight: 'bold' }}>Dataset Q&amp;A</h3>
+          <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Calculation-only answers from this upload. Generative AI is unavailable until a server-side provider is configured.</span>
         </div>
       </div>
 
@@ -107,7 +100,7 @@ export default function DataChat({ datasetId, filters = {}, worksheet = null }) 
                 flexShrink: 0
               }}
             >
-              <span style={{ fontSize: '0.75rem', fontWeight: 'bold' }}>{msg.sender === 'user' ? 'U' : 'AI'}</span>
+              <span style={{ fontSize: '0.75rem', fontWeight: 'bold' }}>{msg.sender === 'user' ? 'U' : 'Data'}</span>
             </div>
 
             <div 
@@ -123,11 +116,27 @@ export default function DataChat({ datasetId, filters = {}, worksheet = null }) 
             >
               <div>{msg.text}</div>
               {msg.evidence?.length > 0 && (
-                <div style={{ marginTop: '6px', fontSize: '0.68rem', color: 'var(--text-muted)' }}>
-                  Evidence: {msg.evidence.slice(0, 4).map((item) => `${item.metric}=${typeof item.value === 'object' ? JSON.stringify(item.value) : item.value}`).join(' · ')}
-                </div>
+                <details className="chat-evidence">
+                  <summary>Show calculated evidence</summary>
+                  <div className="chat-evidence-table-wrap">
+                    <table>
+                      <thead><tr><th>Measure</th><th>Value</th></tr></thead>
+                      <tbody>
+                        {msg.evidence.slice(0, 8).map((item, index) => (
+                          <tr key={`${item.metric || 'evidence'}-${index}`}>
+                            <th scope="row">{item.metric || 'Evidence'}</th>
+                            <td>
+                              {typeof item.value === 'object' && item.value !== null
+                                ? JSON.stringify(item.value)
+                                : String(item.value ?? '—')}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
               )}
-              {renderMiniChart(msg.chartType)}
             </div>
           </div>
         ))}
@@ -135,7 +144,7 @@ export default function DataChat({ datasetId, filters = {}, worksheet = null }) 
         {isTyping && (
           <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', alignSelf: 'flex-start' }}>
             <div style={{ width: '28px', height: '28px', borderRadius: '6px', background: 'rgba(123, 97, 255, 0.15)', color: 'var(--neon-violet)', display: 'flex', alignItems: 'center', justifyItems: 'center', justifyContent: 'center' }}>
-              <span style={{ fontSize: '0.75rem', fontWeight: 'bold' }}>AI</span>
+              <span style={{ fontSize: '0.75rem', fontWeight: 'bold' }}>Data</span>
             </div>
             <div style={{ padding: '8px 12px', background: 'rgba(255,255,255,0.4)', border: '1px solid rgba(255,255,255,0.8)', borderRadius: '8px', display: 'flex', gap: '3px', alignItems: 'center' }}>
               <div style={{ width: '5px', height: '5px', background: 'var(--neon-cyan)', borderRadius: '50%', animation: 'bounce 1.2s infinite 0.1s' }} />
@@ -152,6 +161,8 @@ export default function DataChat({ datasetId, filters = {}, worksheet = null }) 
         {SUGGESTIONS.map((sug) => (
           <button 
             key={sug}
+            type="button"
+            disabled={isTyping}
             onClick={() => handleSend(sug)}
             style={{ 
               padding: '4px 10px', 
@@ -178,15 +189,17 @@ export default function DataChat({ datasetId, filters = {}, worksheet = null }) 
       >
         <input 
           type="text" 
+          aria-label="Ask a question about this dataset"
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
-          placeholder="Ask LensIQ e.g. 'Why did sales drop?'..."
+          placeholder="Ask about totals, trends, comparisons, or data quality..."
           className="glass-input"
           style={{ flex: 1, padding: '8px 12px', fontSize: '0.82rem' }}
         />
         <button 
           type="submit" 
           className="btn-primary" 
+          disabled={isTyping || !inputValue.trim()}
           style={{ padding: '8px 14px', display: 'flex', alignItems: 'center', gap: '4px', borderRadius: '6px' }}
         >
           <Send size={12} />

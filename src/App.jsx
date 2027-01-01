@@ -1,13 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { supabase } from './lib/supabase';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
 import Auth from './Auth.jsx';
 import AppContent from './AppContent';
+import BrandLogo from './components/BrandLogo';
 
 export default function App() {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!isSupabaseConfigured) {
+      setLoading(false);
+      return undefined;
+    }
+
     let mounted = true;
 
     const getSession = async () => {
@@ -48,10 +54,24 @@ export default function App() {
 
   if (loading) {
     return (
-      <div style={styles.loading}>
-        <div style={styles.spinner} />
-        <p>Loading DataLensAI...</p>
+      <div className="loading">
+        <BrandLogo markSize={42} />
+        <div className="loading-spinner" role="status" aria-label="Loading workspace" />
+        <p>Preparing your workspace…</p>
       </div>
+    );
+  }
+
+  if (!isSupabaseConfigured) {
+    return (
+      <main className="configuration-page">
+        <BrandLogo markSize={42} />
+        <div className="configuration-card">
+          <h1>Connect your workspace</h1>
+          <p>Authentication and account data are unavailable until Supabase is configured for this frontend.</p>
+          <p className="configuration-code">Set <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> in your local <code>.env</code>, then restart the Vite server.</p>
+        </div>
+      </main>
     );
   }
 
@@ -66,25 +86,3 @@ export default function App() {
     />
   );
 }
-
-const styles = {
-  loading: {
-    minHeight: '100vh',
-    display: 'flex',
-    flexDirection: 'column',
-    justifyContent: 'center',
-    alignItems: 'center',
-    background: '#f8fafc',
-    color: '#334155',
-    fontFamily: 'Arial, sans-serif',
-    gap: '12px',
-  },
-  spinner: {
-    width: '32px',
-    height: '32px',
-    border: '3px solid #e2e8f0',
-    borderTop: '3px solid #2563eb',
-    borderRadius: '50%',
-    animation: 'spin 0.8s linear infinite',
-  },
-};

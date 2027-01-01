@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 
 import UploadSection from '../components/UploadSection';
+import BrandLogo from '../components/BrandLogo';
 import LiveFlowVisual from '../components/LiveFlowVisual';
 import { ANALYSIS_LIMIT } from '../services/analysisUsage';
 
@@ -134,39 +135,7 @@ export default function LandingPage({
           boxShadow: '0 8px 32px rgba(15, 23, 42, 0.08)'
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
-          <div
-            style={{
-              width: '34px',
-              height: '34px',
-              borderRadius: '10px',
-              background: 'rgba(101, 88, 232, 0.12)',
-              display: 'grid',
-              placeItems: 'center'
-            }}
-          >
-            <Database size={19} color="var(--primary)" />
-          </div>
-
-          <div>
-            <h1 style={{
-              fontSize: '1rem',
-              fontWeight: '800',
-              letterSpacing: '-0.03em',
-              color: 'var(--text-primary)'
-            }}>
-              DataLensAI
-            </h1>
-            <span style={{
-              display: 'block',
-              marginTop: '2px',
-              color: 'var(--text-muted)',
-              fontSize: '0.62rem'
-            }}>
-              Created by Piyush Agar
-            </span>
-          </div>
-        </div>
+        <BrandLogo markSize={34} />
 
         <nav
           className="nav-menu"

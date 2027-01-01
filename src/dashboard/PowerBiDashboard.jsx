@@ -23,13 +23,13 @@ export const getDynamicCategories = () => [];
 export const getDynamicQa = () => [];
 
 const C = {
-  blue: '#6366f1',
-  cyan: '#06b6d4',
-  purple: '#8b5cf6',
-  green: '#10b981',
-  orange: '#f59e0b',
-  red: '#ef4444',
-  muted: '#94a3b8',
+  blue: '#315EBD',
+  cyan: '#315EBD',
+  purple: '#7665D8',
+  green: '#218565',
+  orange: '#A96812',
+  red: '#B9384E',
+  muted: '#718096',
 };
 
 const runBusinessModel = async () => {
@@ -126,7 +126,7 @@ function SectionTitle({ title, subtitle, icon: Icon }) {
       {Icon && (
         <div style={{
           width: 38, height: 38, borderRadius: 11,
-          background: 'rgba(99,102,241,.13)',
+          background: 'rgba(49,94,189,.1)',
           color: C.blue, display: 'grid', placeItems: 'center'
         }}>
           <Icon size={19} />
@@ -483,7 +483,7 @@ export default function PowerBiDashboard({
     { id: 3, name: 'Customer Analytics', icon: UserCheck, subtitle: 'Customer coverage and activity' },
     { id: 4, name: 'Regional Analytics', icon: MapPin, subtitle: 'Geographic performance analysis' },
     { id: 5, name: 'Forecasting', icon: TrendingUp, subtitle: 'Dataset-driven projections' },
-    { id: 6, name: 'AI Insights', icon: Sparkles, subtitle: 'Recommendations and data copilot' }
+    { id: 6, name: 'Insights & Q&A', icon: Sparkles, subtitle: 'Calculated findings and dataset-grounded questions' }
   ];
 
   const updateDraftFilter = (column, value) => {
@@ -706,8 +706,8 @@ export default function PowerBiDashboard({
         }
         .dl-nav-item.active {
           color:#fff;
-          background:linear-gradient(120deg,#6366f1,#8b5cf6);
-          box-shadow:0 5px 18px rgba(99,102,241,.2);
+          background:var(--primary);
+          box-shadow:0 3px 10px rgba(49,94,189,.16);
         }
         .dl-table {
           width:100%;
@@ -1226,8 +1226,8 @@ export default function PowerBiDashboard({
                     <div style={styles.card}>
                       <SectionTitle
                         icon={Brain}
-                        title="AI Data Narrator"
-                        subtitle="Automated explanation of your dataset"
+                        title="Dataset Insights"
+                        subtitle="Profile calculations and data-backed observations"
                       />
                       <AiNarrator dataProfile={profile} />
                     </div>
@@ -1863,7 +1863,7 @@ export default function PowerBiDashboard({
               {activePage === 6 && (
                 <>
                   <div style={styles.card}>
-                    <SectionTitle icon={Sparkles} title="AI Insight Engine" subtitle="Dataset-supported findings and recommended next steps" />
+                    <SectionTitle icon={Sparkles} title="Calculated data insights" subtitle="Findings and suggested actions based on the uploaded records" />
 
                     <div className="dl-no-print" style={{
                       display: 'flex', gap: 8, flexWrap: 'wrap',
@@ -1978,7 +1978,7 @@ export default function PowerBiDashboard({
                   </div>
 
                   <div style={styles.card}>
-                    <SectionTitle icon={Brain} title="DataLensAI Copilot" subtitle="Ask questions about your uploaded dataset" />
+                    <SectionTitle icon={Brain} title="Dataset Q&A" subtitle="Ask about supported calculations in your uploaded dataset; generated AI is deferred" />
                     <div style={{ minHeight: 460 }}>
                       {datasetAvailable ? (
                         <DataChat

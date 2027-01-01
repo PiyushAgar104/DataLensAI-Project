@@ -2,7 +2,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Cpu,
   Database,
   LayoutDashboard,
   UploadCloud,
@@ -11,11 +10,16 @@ import {
   User,
   CreditCard,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Menu,
+  Search
 } from 'lucide-react';
 
 import LandingPage from './sections/LandingPage';
 import PowerBiDashboard from './dashboard/PowerBiDashboard';
+import UploadSection from './components/UploadSection';
+import BrandLogo from './components/BrandLogo';
+import WorkspaceOverview from './components/WorkspaceOverview';
 import { ANALYSIS_LIMIT } from './services/analysisUsage';
 import phonePeQr from '../phonepe-qr.webp.jpeg';
 import {
@@ -27,6 +31,7 @@ import {
   getAdminPaymentEvidence,
   getAdminPaymentRequests,
   getDatasetHistory,
+  getSavedReports,
   getAccountUsage,
   getSubscriptionPaymentDetails,
   getSubscriptionInvoices,
@@ -137,14 +142,18 @@ function normalizeProfile(profile) {
 }
 
 function AppContent({ user, onLogout }) {
-  const [view, setView] = useState('landing');
+  const [view, setView] = useState('overview');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [dataProfile, setDataProfile] = useState(null);
   const [datasetAvailable, setDatasetAvailable] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [showPricing, setShowPricing] = useState(false);
   const [datasetHistory, setDatasetHistory] = useState([]);
+  const [datasetHistoryQuery, setDatasetHistoryQuery] = useState('');
   const [datasetHistoryError, setDatasetHistoryError] = useState('');
   const [datasetHistoryLoading, setDatasetHistoryLoading] = useState(false);
+  const [savedReports, setSavedReports] = useState([]);
+  const [savedReportsError, setSavedReportsError] = useState('');
 
   const [analysisCount, setAnalysisCount] = useState(0);
   const [plan, setPlan] = useState('free');
@@ -231,6 +240,30 @@ function AppContent({ user, onLogout }) {
   useEffect(() => {
     loadAccountUsage();
   }, [loadAccountUsage]);
+
+  useEffect(() => {
+    if (!['pro', 'business'].includes(plan)) {
+      setSavedReports([]);
+      setSavedReportsError('');
+      return undefined;
+    }
+
+    let active = true;
+    getSavedReports()
+      .then((reports) => {
+        if (active) {
+          setSavedReports(Array.isArray(reports) ? reports : []);
+          setSavedReportsError('');
+        }
+      })
+      .catch((error) => {
+        if (active) setSavedReportsError(error.message);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [plan, view]);
 
   useEffect(() => {
     if (!showPricing) return;
@@ -443,7 +476,15 @@ function AppContent({ user, onLogout }) {
     setDatasetAvailable(Array.isArray(dataset.files) && dataset.files.length > 0);
     setShowHistory(false);
     setView('dashboard');
+    setMobileNavOpen(false);
   };
+
+  const filteredDatasetHistory = datasetHistory.filter((dataset) => {
+    const query = datasetHistoryQuery.trim().toLowerCase();
+    return !query || `${dataset.name || ''} ${dataset.dataset_id || ''}`
+      .toLowerCase()
+      .includes(query);
+  });
 
   return (
     <div className="app-root">
@@ -510,20 +551,20 @@ function AppContent({ user, onLogout }) {
             transition={{ duration: 0.3 }}
             className="workspace-shell"
           >
-            <aside className="app-sidebar">
-              <div className="app-sidebar-brand">
-                <span className="brand-mark">D</span>
-                <span>DataLensAI</span>
-              </div>
+            <aside className={`app-sidebar ${mobileNavOpen ? 'mobile-open' : ''}`}>
+              <BrandLogo className="app-sidebar-brand" markSize={32} />
 
               <button
                 type="button"
                 className={
-                  view === 'dashboard'
+                  ['overview', 'dashboard'].includes(view)
                     ? 'sidebar-link active'
                     : 'sidebar-link'
                 }
-                onClick={() => setView('dashboard')}
+                onClick={() => {
+                  setView('overview');
+                  setMobileNavOpen(false);
+                }}
               >
                 <LayoutDashboard size={16} />
                 Dashboard
@@ -531,10 +572,10 @@ function AppContent({ user, onLogout }) {
 
               <button
                 type="button"
-                className="sidebar-link"
+                className={view === 'upload' ? 'sidebar-link active' : 'sidebar-link'}
                 onClick={() => {
-                  setDataProfile(null);
-                  setView('landing');
+                  setView('upload');
+                  setMobileNavOpen(false);
                 }}
               >
                 <UploadCloud size={16} />
@@ -544,7 +585,10 @@ function AppContent({ user, onLogout }) {
               <button
                 type="button"
                 className="sidebar-link"
-                onClick={openDatasetHistory}
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  openDatasetHistory();
+                }}
               >
                 <Database size={16} />
                 Dataset history
@@ -553,7 +597,10 @@ function AppContent({ user, onLogout }) {
               <button
                 type="button"
                 className="sidebar-link"
-                onClick={() => setShowPricing(true)}
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  setShowPricing(true);
+                }}
               >
                 <CreditCard size={16} />
                 Plans & Billing
@@ -562,6 +609,7 @@ function AppContent({ user, onLogout }) {
               <div className="sidebar-spacer" />
 
               <div
+                className="sidebar-account"
                 style={{
                   padding: '12px',
                   borderTop: '1px solid var(--border-glow)',
@@ -602,56 +650,29 @@ function AppContent({ user, onLogout }) {
               </div>
             </aside>
 
-            <header
-              className="workspace-header"
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                padding: '14px 20px',
-                borderRadius: '12px',
-                background: 'var(--bg-card)',
-                border: '1px solid var(--border-glow)',
-                boxShadow: '0 8px 32px 0 rgba(15, 23, 42, 0.08)',
-                gap: '12px',
-                flexWrap: 'wrap',
-              }}
-            >
+            <header className="workspace-header">
               <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                }}
+                className="workspace-heading"
               >
-                <div
-                  style={{
-                    padding: '8px',
-                    borderRadius: '8px',
-                    background: 'var(--accent-soft)',
-                    color: 'var(--accent)',
-                  }}
+                <button
+                  type="button"
+                  className="mobile-nav-toggle"
+                  aria-label={mobileNavOpen ? 'Close navigation' : 'Open navigation'}
+                  aria-expanded={mobileNavOpen}
+                  onClick={() => setMobileNavOpen((open) => !open)}
                 >
-                  <Cpu size={18} className="glow-cyan" />
-                </div>
+                  <Menu size={19} />
+                </button>
 
                 <div>
-                  <h1
-                    style={{
-                      fontSize: '1rem',
-                      fontWeight: 'bold',
-                      color: 'var(--text-primary)',
-                    }}
-                  >
-                    Analytics workspace
+                  <h1>
+                    {view === 'upload'
+                      ? 'Upload data'
+                      : view === 'dashboard' && dataProfile
+                        ? 'Dataset analysis'
+                        : 'Workspace overview'}
                   </h1>
-
-                  <span
-                    style={{
-                      fontSize: '0.68rem',
-                      color: 'var(--text-secondary)',
-                    }}
-                  >
+                  <span className="workspace-usage-caption">
                     {usageReady && !usageLoadError
                       ? `${plan.toUpperCase()} plan · ${displayedCount} of ${usageLimit} monthly analyses used`
                       : usageLoadError ? 'Usage unavailable' : 'Loading account usage...'}
@@ -659,14 +680,7 @@ function AppContent({ user, onLogout }) {
                 </div>
               </div>
 
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  flexWrap: 'wrap',
-                }}
-              >
+              <div className="workspace-header-actions">
                 <span className="light-mode-badge">
                   {usageReady && !usageLoadError
                     ? `${Math.max(0, usageLimit - displayedCount)} remaining`
@@ -676,13 +690,19 @@ function AppContent({ user, onLogout }) {
                 {!isPaid && (
                   <button
                     type="button"
-                    className="sidebar-link"
+                    className="btn-secondary workspace-upgrade"
                     onClick={() => setShowPricing(true)}
                   >
                     <CreditCard size={15} />
                     Upgrade plan
                   </button>
                 )}
+                <span className="workspace-user" title={user?.email || 'Signed in user'}>
+                  <span className="workspace-user-avatar">
+                    {(user?.email || 'U').charAt(0).toUpperCase()}
+                  </span>
+                  <span>{user?.email || 'Signed in user'}</span>
+                </span>
               </div>
             </header>
 
@@ -746,8 +766,27 @@ function AppContent({ user, onLogout }) {
               </div>
             )}
 
-            <div style={{ flex: 1, minHeight: '60vh' }}>
-              {dataProfile ? (
+            <main className="workspace-main">
+              {view === 'upload' ? (
+                <section className="upload-page">
+                  <div className="page-intro">
+                    <p className="eyebrow">DATA INGESTION</p>
+                    <h2>Upload a dataset</h2>
+                    <p>Drop in a CSV or Excel file. We validate the source and build the analysis from its actual contents.</p>
+                  </div>
+                  <UploadSection
+                    analysisCount={displayedCount}
+                    onUsageChange={handleAnalysisSuccess}
+                    onUploadComplete={(profile) => {
+                      if (profile?.dataset_id) {
+                        setDataProfile(normalizeProfile(profile));
+                        setDatasetAvailable(true);
+                        setView('dashboard');
+                      }
+                    }}
+                  />
+                </section>
+              ) : view === 'dashboard' && dataProfile ? (
                 <PowerBiDashboard
                   key={dataProfile.dataset_id}
                   dataProfile={dataProfile}
@@ -758,21 +797,26 @@ function AppContent({ user, onLogout }) {
                   }
                   onReset={() => {
                     setDataProfile(null);
-                    setView('landing');
+                    setView('upload');
                   }}
                 />
               ) : (
-                <div
-                  className="glass-card"
-                  style={{
-                    padding: '32px',
-                    textAlign: 'center',
-                  }}
-                >
-                  Upload a dataset to initialize the analytics workspace.
-                </div>
+                <WorkspaceOverview
+                  user={user}
+                  plan={plan}
+                  analysisCount={displayedCount}
+                  usageLimit={usageLimit}
+                  usageReady={usageReady && !usageLoadError}
+                  datasets={datasetHistory}
+                  reports={savedReports}
+                  reportsError={savedReportsError}
+                  onUpload={() => setView('upload')}
+                  onOpenBilling={() => setShowPricing(true)}
+                  onOpenHistory={openDatasetHistory}
+                  onRestoreDataset={restoreDataset}
+                />
               )}
-            </div>
+            </main>
 
             {showHistory && (
               <div className="profile-panel">
@@ -800,10 +844,24 @@ function AppContent({ user, onLogout }) {
                 {datasetHistoryError && (
                   <p role="alert" className="profile-note">{datasetHistoryError}</p>
                 )}
+                <label className="history-search">
+                  <Search size={16} aria-hidden="true" />
+                  <span className="sr-only">Search dataset history by name</span>
+                  <input
+                    type="search"
+                    value={datasetHistoryQuery}
+                    onChange={(event) => setDatasetHistoryQuery(event.target.value)}
+                    placeholder="Search datasets by name…"
+                    aria-label="Search dataset history by name"
+                  />
+                </label>
                 {datasetHistory.length === 0 && !datasetHistoryLoading && (
                   <p className="profile-note">
                     No datasets have been analyzed yet.
                   </p>
+                )}
+                {datasetHistory.length > 0 && filteredDatasetHistory.length === 0 && (
+                  <p className="profile-note">No datasets match that search.</p>
                 )}
 
                 <div
@@ -815,7 +873,7 @@ function AppContent({ user, onLogout }) {
                     overflowY: 'auto',
                   }}
                 >
-                  {datasetHistory.map((dataset) => (
+                  {filteredDatasetHistory.map((dataset) => (
                     <button
                       type="button"
                       key={dataset.dataset_id}
@@ -942,7 +1000,7 @@ function AppContent({ user, onLogout }) {
                         price: '₹399/month',
                         details: [
                           '100 analyses/month',
-                          'AI insights and forecasting',
+                          'Dataset insights and forecasting',
                           'Dataset history and saved reports',
                           'JSON, CSV, PDF exports',
                         ],

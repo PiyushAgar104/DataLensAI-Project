@@ -589,7 +589,7 @@ export default function UploadSection({
         usageResult?.usage ?? (Number(analysisCount) + 1)
       );
 
-      onUsageChange?.(activeProfile, updatedCount);
+      onUsageChange?.(activeProfile, updatedCount, usageResult);
       onUploadComplete?.(activeProfile);
     } catch (error) {
       conversionSubmitted.current = false;
@@ -1272,8 +1272,21 @@ export default function UploadSection({
                 }}
               >
                 <Sparkles size={12} className="glow-violet" />
-                Dataset checks (source records unchanged)
+                Dataset validation (source records unchanged)
               </h4>
+              <p
+                role="status"
+                style={{
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                  color: activeProfile?.validation_status === 'Valid'
+                    ? 'var(--neon-emerald)'
+                    : 'var(--neon-gold)',
+                  margin: '0 0 8px',
+                }}
+              >
+                {activeProfile?.validation_status || 'Valid'} · {activeProfile?.rows?.toLocaleString()} rows, {activeProfile?.columns_count} columns
+              </p>
 
               <ul
                 style={{
@@ -1283,14 +1296,12 @@ export default function UploadSection({
                   lineHeight: '1.5',
                 }}
               >
-                <li>
-                  {activeProfile?.missing_cells ?? 0} missing cell(s) detected.
-                </li>
-
-                <li>
-                  {activeProfile?.duplicate_rows ?? 0} duplicate row(s) detected.
-                </li>
-
+                {(activeProfile?.warnings || []).length === 0 && (
+                  <li>No validation warnings found.</li>
+                )}
+                {(activeProfile?.warnings || []).map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
                 <li>
                   {activeProfile?.business_metrics?.outlier_count == null
                     ? 'Outlier analysis is unavailable for this dataset.'

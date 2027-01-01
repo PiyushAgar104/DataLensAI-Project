@@ -68,11 +68,14 @@ const CAPABILITY_HIGHLIGHTS = [
 
 export default function LandingPage({
   user,
+  onOpenBilling,
   onEnterDemo,
   onStartIngest,
   onUploadComplete,
   onUploadStart,
   analysisCount = 0,
+  usageLimit = ANALYSIS_LIMIT,
+  plan = 'free',
   usageReady = false,
   usageError = '',
   onUsageChange,
@@ -84,7 +87,7 @@ export default function LandingPage({
     user?.email?.split('@')[0] ||
     'User';
 
-  const remainingAnalyses = Math.max(0, ANALYSIS_LIMIT - analysisCount);
+  const remainingAnalyses = Math.max(0, usageLimit - analysisCount);
 
   const scrollTo = (id) => {
     document.getElementById(id)?.scrollIntoView({
@@ -195,6 +198,18 @@ export default function LandingPage({
         </nav>
 
         <div style={{ display: 'flex', gap: '9px', alignItems: 'center' }}>
+          <button
+            type="button"
+            onClick={onOpenBilling}
+            className="btn-secondary"
+            style={{
+              padding: '10px 14px',
+              fontSize: '0.78rem',
+              borderRadius: '9px',
+            }}
+          >
+            Plans & billing
+          </button>
           <button
             onClick={() => scrollTo('upload')}
             className="btn-primary"
@@ -549,7 +564,7 @@ export default function LandingPage({
               marginTop: '9px'
             }}>
               {usageReady
-                ? `${remainingAnalyses} of ${ANALYSIS_LIMIT} analyses remaining`
+                ? `${remainingAnalyses} of ${usageLimit} monthly analyses remaining · ${plan.toUpperCase()}`
                 : 'Checking available analyses…'}
             </p>
 

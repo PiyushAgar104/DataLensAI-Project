@@ -1,6 +1,14 @@
 from typing import Any, Literal
+import json
+from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+
+def _validate_document_size(value: Any) -> Any:
+    if len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > 2_000_000:
+        raise ValueError("JSON document cannot exceed 2 MiB.")
+    return value
 
 
 class ColumnProfile(BaseModel):
@@ -15,6 +23,7 @@ class ColumnProfile(BaseModel):
 class DatasetProfile(BaseModel):
     dataset_id: str
     name: str
+    validation_status: Literal["Valid", "Valid with Warnings", "Invalid"] = "Valid"
     rows: int
     columns_count: int
     quality_score: float
@@ -65,3 +74,38 @@ class AutoMLRequest(BaseModel):
     task: Literal["classification", "regression", "clustering"]
     target_column: str | None = None
     test_size: float = Field(default=0.2, ge=0.1, le=0.4)
+
+
+class UpiPaymentDecision(BaseModel):
+    decision: Literal["approved", "rejected"]
+    review_note: str | None = Field(default=None, max_length=1000)
+
+
+class SavedReportRequest(BaseModel):
+    dataset_id: UUID
+    title: str = Field(min_length=1, max_length=160)
+    report_data: dict[str, Any]
+
+    @field_validator("title")
+    @classmethod
+    def nonempty_title(cls, value: str) -> str:
+        title = value.strip()
+        if not title:
+            raise ValueError("Report title cannot be blank.")
+        return title
+
+    @field_validator("report_data")
+    @classmethod
+    def report_document_size(cls, value: dict[str, Any]) -> dict[str, Any]:
+        return _validate_document_size(value)
+
+
+class DatasetExportRequest(BaseModel):
+    kind: Literal["report", "insights", "forecast"]
+    format: Literal["json", "csv", "pdf"]
+    payload: dict[str, Any] | list[Any]
+
+    @field_validator("payload")
+    @classmethod
+    def export_document_size(cls, value: dict[str, Any] | list[Any]) -> dict[str, Any] | list[Any]:
+        return _validate_document_size(value)

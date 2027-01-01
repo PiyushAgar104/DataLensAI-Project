@@ -7,9 +7,43 @@ import { getAuthRedirectUrl, hasValidSupabaseSession } from './lib/authCallback'
 import {
   Mail, Lock, User, Eye, EyeOff, ArrowRight,
   CheckCircle2, Loader2, ShieldCheck, ArrowLeft, AlertCircle,
-  Sparkles
+  Sparkles, BarChart3, LayoutDashboard, LineChart, Database,
+  Lightbulb, FileDown, TrendingUp, FileSpreadsheet, Table2
 } from 'lucide-react';
 import BrandLogo from './components/BrandLogo';
+
+const authFeatures = [
+  {
+    icon: BarChart3,
+    title: 'Smart Data Analysis',
+    description: 'Analyze datasets and discover meaningful patterns.',
+  },
+  {
+    icon: LayoutDashboard,
+    title: 'Interactive Dashboards',
+    description: 'Understand your data through visual charts and metrics.',
+  },
+  {
+    icon: LineChart,
+    title: 'Data Visualization',
+    description: 'Present complex information through clear visualizations.',
+  },
+  {
+    icon: Database,
+    title: 'Dataset Management',
+    description: 'Upload, organize, and access your datasets.',
+  },
+  {
+    icon: Lightbulb,
+    title: 'Insight Generation',
+    description: 'Identify trends and useful information from your data.',
+  },
+  {
+    icon: FileDown,
+    title: 'Reports & Exports',
+    description: 'Turn your analysis into shareable reports.',
+  },
+];
 
 export default function Auth({
   initialMode = 'login',
@@ -275,65 +309,149 @@ export default function Auth({
 
       {/* LEFT BRAND PANEL */}
 
-      <section className="dl-brand-panel">
-
-        <BrandLogo className="dl-brand" markSize={43} />
+      <section className="dl-brand-panel" aria-label="DataLensAI product preview">
+        <div className="dl-brand-header">
+          <BrandLogo className="dl-brand" markSize={43} />
+          <span className="dl-brand-header-label">DATA WORKSPACE</span>
+        </div>
 
         <div className="dl-brand-content">
-
           <div className="dl-kicker">
-            <Sparkles size={13} />
-            INTELLIGENCE THAT MOVES BUSINESS
+            <Sparkles size={14} aria-hidden="true" />
+            A CLEARER VIEW OF YOUR DATA
           </div>
 
-          <h1>
-            Turn your data into <span>better decisions.</span>
+          <h1 aria-label="Turning Ideas into Better Decisions.">
+            <span className="dl-headline-graphite">Turning Ideas</span>{' '}
+            <span className="dl-headline-emerald">into Better</span>{' '}
+            <span className="dl-headline-graphite">Decisions.</span>
           </h1>
 
-          <p>
-            Bring your datasets together, uncover meaningful patterns
-            and transform complex information into clear business intelligence.
+          <p className="dl-brand-description">
+            Transform your data into meaningful insights and make smarter business decisions.
           </p>
 
-          <div className="dl-preview">
-
+          <section className="dl-preview" aria-label="Illustrative analytics workspace preview">
             <div className="dl-preview-top">
-              <span>Analytics overview</span>
-
-              <span className="dl-live">BUILT FOR YOUR DATA</span>
+              <div>
+                <span className="dl-preview-eyebrow">WORKSPACE OVERVIEW</span>
+                <h2>Analytics snapshot</h2>
+              </div>
+              <span className="dl-sample-badge">ILLUSTRATIVE SAMPLE</span>
             </div>
 
-            <div className="dl-preview-capabilities">
-              <div><strong>01</strong><span>Upload CSV or Excel</span></div>
-              <div><strong>02</strong><span>Review calculated findings</span></div>
-              <div><strong>03</strong><span>Build a report from your data</span></div>
+            <div className="dl-preview-stats">
+              <article className="dl-stat">
+                <span className="dl-stat-icon"><TrendingUp size={15} aria-hidden="true" /></span>
+                <small>Revenue</small>
+                <strong>₹1.28L</strong>
+                <em>Sample total</em>
+              </article>
+              <article className="dl-stat">
+                <span className="dl-stat-icon"><Table2 size={15} aria-hidden="true" /></span>
+                <small>Orders</small>
+                <strong>2,486</strong>
+                <em>Sample rows</em>
+              </article>
+              <article className="dl-stat">
+                <span className="dl-stat-icon"><Database size={15} aria-hidden="true" /></span>
+                <small>Columns</small>
+                <strong>8</strong>
+                <em>Example dataset</em>
+              </article>
             </div>
 
-          </div>
+            <div className="dl-preview-workspace">
+              <article className="dl-preview-card dl-preview-chart-card">
+                <div className="dl-preview-card-heading">
+                  <div>
+                    <span className="dl-preview-eyebrow">TREND</span>
+                    <h3>Weekly revenue</h3>
+                  </div>
+                  <BarChart3 size={17} aria-hidden="true" />
+                </div>
+                <div
+                  className="dl-chart"
+                  role="img"
+                  aria-label="Illustrative weekly revenue trend, Monday through Sunday"
+                >
+                  {[38, 56, 46, 72, 59, 84, 68].map((height, index) => (
+                    <span key={index} style={{ height: `${height}%` }} />
+                  ))}
+                </div>
+                <div className="dl-chart-labels" aria-hidden="true">
+                  <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span>
+                  <span>Fri</span><span>Sat</span><span>Sun</span>
+                </div>
+              </article>
 
-          <div className="dl-benefits">
-            <div className="dl-benefit">
-              <CheckCircle2 size={15} />
-              Intelligent data analysis
+              <article className="dl-preview-card dl-preview-insight-card">
+                <span className="dl-preview-eyebrow">SAMPLE INSIGHT</span>
+                <div className="dl-insight-title">
+                  <span><Lightbulb size={16} aria-hidden="true" /></span>
+                  <strong>Regional performance</strong>
+                </div>
+                <p>West leads sales in this illustrative dataset.</p>
+                <div className="dl-insight-meter" aria-hidden="true"><span /></div>
+                <small>Example finding · not live account data</small>
+              </article>
             </div>
 
-            <div className="dl-benefit">
-              <CheckCircle2 size={15} />
-              Interactive dashboards
+            <article className="dl-preview-card dl-preview-dataset-card">
+              <div className="dl-preview-card-heading">
+                <div>
+                  <span className="dl-preview-eyebrow">DATASET PREVIEW</span>
+                  <h3>sample_sales.csv</h3>
+                </div>
+                <FileSpreadsheet size={17} aria-hidden="true" />
+              </div>
+              <div className="dl-preview-table-wrap">
+                <table>
+                  <caption className="dl-visually-hidden">Illustrative sales dataset preview</caption>
+                  <thead><tr><th>Product</th><th>Region</th><th>Sales</th></tr></thead>
+                  <tbody>
+                    <tr><td>Desk lamp</td><td>West</td><td>₹12,400</td></tr>
+                    <tr><td>Notebook set</td><td>South</td><td>₹8,750</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+
+            <div className="dl-preview-report">
+              <span className="dl-report-icon"><FileDown size={16} aria-hidden="true" /></span>
+              <div><strong>Monthly sales summary</strong><small>Example report preview · ready to share</small></div>
+              <ArrowRight size={15} aria-hidden="true" />
             </div>
 
-            <div className="dl-benefit">
-              <CheckCircle2 size={15} />
-              Actionable insights
-            </div>
-          </div>
+            <p className="dl-preview-disclaimer">
+              Illustrative sample only. Your workspace shows analysis from your own data.
+            </p>
+          </section>
 
+          <section className="dl-feature-section" aria-labelledby="dl-feature-heading">
+            <div className="dl-feature-heading">
+              <div>
+                <span className="dl-preview-eyebrow">MADE FOR YOUR WORKFLOW</span>
+                <h2 id="dl-feature-heading">From dataset to decision</h2>
+              </div>
+              <LayoutDashboard size={20} aria-hidden="true" />
+            </div>
+            <ul className="dl-feature-grid">
+              {authFeatures.map(({ icon: Icon, title, description }) => (
+                <li className="dl-feature-card" key={title}>
+                  <span className="dl-feature-icon"><Icon size={19} aria-hidden="true" /></span>
+                  <div><h3>{title}</h3><p>{description}</p></div>
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
 
-        <div className="dl-brand-footer">
-          © 2026 DataLensAI · Owned by Piyush Agar
-        </div>
-
+        <footer className="dl-brand-footer">
+          <strong>DataLensAI</strong>
+          <span>Turning Ideas into Better Decisions.</span>
+          <small>By Piyush Agar</small>
+        </footer>
       </section>
 
       {/* RIGHT AUTH PANEL */}

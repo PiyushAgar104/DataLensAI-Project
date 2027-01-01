@@ -45,9 +45,14 @@ class DatasetProfile(BaseModel):
     selected_worksheet: str | None = None
 
 
+class ChatHistoryMessage(BaseModel):
+    sender: Literal["user", "bot", "assistant"]
+    text: str = Field(max_length=1000)
+
+
 class ChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=1000)
-    history: list[dict[str, Any]] = Field(default_factory=list, max_length=20)
+    history: list[ChatHistoryMessage] = Field(default_factory=list, max_length=20)
     filters: dict[str, Any] = Field(default_factory=dict)
     worksheet: str | None = None
 
@@ -55,6 +60,32 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     answer: str
     evidence: list[dict[str, Any]] = Field(default_factory=list)
+    ai_explanation: str | None = None
+    ai_status: Literal[
+        "disabled",
+        "available",
+        "limit_reached",
+        "error",
+        "unavailable",
+    ] = "disabled"
+    ai_message: str | None = None
+    ai_usage: dict[str, Any] | None = None
+    chart_recommendation: dict[str, str] | None = None
+
+
+class AIChatStatusResponse(BaseModel):
+    enabled: bool
+    reason: Literal[
+        "provider_not_configured",
+        "monthly_cap_not_configured",
+        "usage_meter_not_configured",
+        "limit_reached",
+    ] | None = None
+    plan: Literal["pro", "business"]
+    used: int | None = None
+    limit: int
+    remaining: int | None = None
+    resets_at: str | None = None
 
 
 class ForecastRequest(BaseModel):

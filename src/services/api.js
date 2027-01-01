@@ -212,6 +212,10 @@ export function getAccountUsage() {
   });
 }
 
+export function getAIChatStatus() {
+  return request('/api/account/ai-chat-status', { method: 'GET' });
+}
+
 export function getSubscriptionPaymentDetails() {
   return request('/api/subscription/payment-details', { method: 'GET' });
 }

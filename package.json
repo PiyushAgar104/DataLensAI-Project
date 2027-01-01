@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test:usage": "node --test tests/analysisUsage.test.js"
+    "test:usage": "node --test tests/analysisUsage.test.js",
+    "test:auth": "node --test tests/authCallback.test.js tests/supabaseConfig.test.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",

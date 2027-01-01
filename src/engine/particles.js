@@ -9,11 +9,11 @@ export class ParticleController {
 
         // Assigned premium materials
         this.materials = {
-            violet: new THREE.MeshBasicMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.95 }),
-            cyan: new THREE.MeshBasicMaterial({ color: 0x06b6d4, transparent: true, opacity: 0.9 }),
-            emerald: new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.9 }),
-            amber: new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.9 }),
-            coral: new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 1.0 })
+            violet: new THREE.MeshBasicMaterial({ color: 0xb7c99a, transparent: true, opacity: 0.95 }),
+            cyan: new THREE.MeshBasicMaterial({ color: 0x28765b, transparent: true, opacity: 0.9 }),
+            emerald: new THREE.MeshBasicMaterial({ color: 0x28765b, transparent: true, opacity: 0.9 }),
+            amber: new THREE.MeshBasicMaterial({ color: 0xd8bfa0, transparent: true, opacity: 0.9 }),
+            coral: new THREE.MeshBasicMaterial({ color: 0xb94c45, transparent: true, opacity: 1.0 })
         };
 
         // Geometries matching color trails
@@ -48,8 +48,8 @@ export class ParticleController {
         canvas.height = 16;
         const ctx = canvas.getContext('2d');
         const grad = ctx.createRadialGradient(8, 8, 0, 8, 8, 8);
-        grad.addColorStop(0, 'rgba(6, 182, 212, 0.9)'); // Cyan core
-        grad.addColorStop(0.4, 'rgba(139, 92, 246, 0.4)'); // Violet halo
+        grad.addColorStop(0, 'rgba(40, 118, 91, 0.9)');
+        grad.addColorStop(0.4, 'rgba(183, 201, 154, 0.4)');
         grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, 16, 16);

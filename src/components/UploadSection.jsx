@@ -192,17 +192,10 @@ const parseCSVData = (text, name, size) => {
     let topCategories = [];
     const hasCategories = categoryColIdx !== -1;
 
-    const colorsListHex = [
-      'var(--neon-cyan)',
-      'var(--neon-violet)',
-      'var(--neon-gold)',
-      '#10B981',
-      '#EC4899',
-      '#3B82F6',
-      '#F59E0B',
-      '#8B5CF6',
-      '#EF4444',
-      '#6366F1',
+    const categoryPalette = [
+      'var(--color-emerald)',
+      'var(--color-sage)',
+      'var(--color-sand)',
     ];
 
     if (hasCategories) {
@@ -226,7 +219,7 @@ const parseCSVData = (text, name, size) => {
           label,
           value: `${percentage}%`,
           pct: percentage,
-          color: colorsListHex[index] || 'var(--neon-cyan)',
+          color: categoryPalette[index % categoryPalette.length],
         };
       });
     }
@@ -236,29 +229,29 @@ const parseCSVData = (text, name, size) => {
 
       if (nameLower.includes('fruit')) {
         topCategories = [
-          { label: 'Organic Bananas', value: '30%', pct: 30, color: 'var(--neon-cyan)' },
-          { label: 'Fuji Apples', value: '20%', pct: 20, color: 'var(--neon-violet)' },
-          { label: 'Citrus Oranges', value: '15%', pct: 15, color: 'var(--neon-gold)' },
-          { label: 'Strawberries', value: '10%', pct: 10, color: '#10B981' },
-          { label: 'Blueberries', value: '8%', pct: 8, color: '#EC4899' },
-          { label: 'Peaches', value: '6%', pct: 6, color: '#3B82F6' },
-          { label: 'Mangoes', value: '4%', pct: 4, color: '#F59E0B' },
-          { label: 'Watermelons', value: '3%', pct: 3, color: '#8B5CF6' },
-          { label: 'Grapes', value: '2%', pct: 2, color: '#EF4444' },
-          { label: 'Cherries', value: '2%', pct: 2, color: '#6366F1' },
+          { label: 'Organic Bananas', value: '30%', pct: 30, color: 'var(--color-emerald)' },
+          { label: 'Fuji Apples', value: '20%', pct: 20, color: 'var(--color-sage)' },
+          { label: 'Citrus Oranges', value: '15%', pct: 15, color: 'var(--color-sand)' },
+          { label: 'Strawberries', value: '10%', pct: 10, color: 'var(--color-emerald)' },
+          { label: 'Blueberries', value: '8%', pct: 8, color: 'var(--color-sage)' },
+          { label: 'Peaches', value: '6%', pct: 6, color: 'var(--color-sand)' },
+          { label: 'Mangoes', value: '4%', pct: 4, color: 'var(--color-emerald)' },
+          { label: 'Watermelons', value: '3%', pct: 3, color: 'var(--color-sage)' },
+          { label: 'Grapes', value: '2%', pct: 2, color: 'var(--color-sand)' },
+          { label: 'Cherries', value: '2%', pct: 2, color: 'var(--color-emerald)' },
         ];
       } else {
         topCategories = [
-          { label: 'Electronics', value: '32%', pct: 32, color: 'var(--neon-cyan)' },
-          { label: 'Software Licenses', value: '22%', pct: 22, color: 'var(--neon-violet)' },
-          { label: 'Hardware Accessories', value: '15%', pct: 15, color: 'var(--neon-gold)' },
-          { label: 'Cloud Infrastructure', value: '10%', pct: 10, color: '#10B981' },
-          { label: 'Professional Services', value: '8%', pct: 8, color: '#EC4899' },
-          { label: 'Technical Support', value: '5%', pct: 5, color: '#3B82F6' },
-          { label: 'Database Services', value: '3%', pct: 3, color: '#F59E0B' },
-          { label: 'Security Suite', value: '2%', pct: 2, color: '#8B5CF6' },
-          { label: 'Training Workshops', value: '2%', pct: 2, color: '#EF4444' },
-          { label: 'Others', value: '1%', pct: 1, color: '#6366F1' },
+          { label: 'Electronics', value: '32%', pct: 32, color: 'var(--color-emerald)' },
+          { label: 'Software Licenses', value: '22%', pct: 22, color: 'var(--color-sage)' },
+          { label: 'Hardware Accessories', value: '15%', pct: 15, color: 'var(--color-sand)' },
+          { label: 'Cloud Infrastructure', value: '10%', pct: 10, color: 'var(--color-emerald)' },
+          { label: 'Professional Services', value: '8%', pct: 8, color: 'var(--color-sage)' },
+          { label: 'Technical Support', value: '5%', pct: 5, color: 'var(--color-sand)' },
+          { label: 'Database Services', value: '3%', pct: 3, color: 'var(--color-emerald)' },
+          { label: 'Security Suite', value: '2%', pct: 2, color: 'var(--color-sage)' },
+          { label: 'Training Workshops', value: '2%', pct: 2, color: 'var(--color-sand)' },
+          { label: 'Others', value: '1%', pct: 1, color: 'var(--color-emerald)' },
         ];
       }
     }
@@ -681,13 +674,13 @@ export default function UploadSection({
                 borderRadius: '8px',
                 transition: 'all 0.2s',
                 boxShadow: isActive
-                  ? '0 3px 9px rgba(101, 88, 232, 0.12)'
+                  ? '0 3px 9px var(--color-emerald-soft)'
                   : 'none',
               }}
             >
               <Icon
                 size={14}
-                className={isActive ? 'glow-cyan' : ''}
+                className={isActive ? 'tone-emerald' : ''}
               />
               <span>{source.name}</span>
             </button>
@@ -708,7 +701,7 @@ export default function UploadSection({
             onDrop={handleDrop}
             className={`glass-card ${dragActive ? 'pipeline-flow' : ''}`}
             style={{
-              border: '1.5px dashed rgba(101, 88, 232, 0.32)',
+              border: '1.5px dashed var(--color-emerald)',
               borderRadius: '16px',
               padding: '50px 30px',
               textAlign: 'center',
@@ -733,12 +726,12 @@ export default function UploadSection({
                 display: 'inline-flex',
                 padding: '12px',
                 borderRadius: '8px',
-                background: 'rgba(101, 88, 232, 0.1)',
-                border: '1px solid rgba(101, 88, 232, 0.22)',
+                background: 'var(--color-emerald-soft)',
+                border: '1px solid var(--color-border)',
                 marginBottom: '16px',
               }}
             >
-              <Upload size={28} className="glow-cyan" />
+              <Upload size={28} className="tone-emerald" />
             </div>
 
             <h3
@@ -770,7 +763,7 @@ export default function UploadSection({
               <p
                 role="alert"
                 style={{
-                  color: 'var(--neon-red)',
+                  color: 'var(--color-error)',
                   fontSize: '0.82rem',
                   margin: '0 auto 16px',
                   maxWidth: '520px',
@@ -818,11 +811,11 @@ export default function UploadSection({
           >
             <Upload
               size={28}
-              className="glow-cyan"
+              className="tone-emerald"
               style={{
                 animation: 'spin 3s linear infinite',
                 marginBottom: '12px',
-                color: 'var(--neon-cyan)',
+                color: 'var(--color-emerald)',
               }}
             />
 
@@ -846,7 +839,7 @@ export default function UploadSection({
               Transfer progress · validation starts after upload completes{' '}
               <code
                 style={{
-                  color: 'var(--neon-cyan)',
+                  color: 'var(--color-emerald)',
                   fontFamily: 'var(--font-mono)',
                 }}
               >
@@ -859,7 +852,7 @@ export default function UploadSection({
               style={{
                 width: '100%',
                 height: '6px',
-                background: 'rgba(0, 0, 0, 0.05)',
+                background: 'var(--color-graphite-soft)',
                 borderRadius: '3px',
                 overflow: 'hidden',
                 maxWidth: '360px',
@@ -871,8 +864,8 @@ export default function UploadSection({
                   height: '100%',
                   width: `${progress}%`,
                   background:
-                    'linear-gradient(90deg, var(--neon-gold), var(--neon-cyan))',
-                  boxShadow: '0 0 8px var(--neon-cyan-glow)',
+                    'linear-gradient(90deg, var(--color-sand), var(--color-emerald))',
+                  boxShadow: '0 0 8px var(--color-emerald-soft)',
                   transition: 'width 0.15s ease-out',
                 }}
               />
@@ -882,7 +875,7 @@ export default function UploadSection({
               style={{
                 marginTop: '8px',
                 fontSize: '0.8rem',
-                color: 'var(--neon-cyan)',
+                color: 'var(--color-emerald)',
                 fontFamily: 'var(--font-mono)',
               }}
             >
@@ -903,10 +896,10 @@ export default function UploadSection({
           >
             <CheckCircle2
               size={28}
-              className="glow-cyan"
+              className="tone-emerald"
               style={{
                 marginBottom: '12px',
-                color: 'var(--neon-cyan)',
+                color: 'var(--color-emerald)',
               }}
             />
 
@@ -943,10 +936,10 @@ export default function UploadSection({
           >
             <Sparkles
               size={28}
-              className="glow-violet"
+              className="tone-sage"
               style={{
                 marginBottom: '12px',
-                color: 'var(--neon-violet)',
+                color: 'var(--color-sage)',
               }}
             />
 
@@ -987,7 +980,7 @@ export default function UploadSection({
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 marginBottom: '16px',
-                borderBottom: '1px solid rgba(17, 24, 39, 0.08)',
+                borderBottom: '1px solid var(--color-border)',
                 paddingBottom: '12px',
               }}
             >
@@ -996,7 +989,7 @@ export default function UploadSection({
                   style={{
                     fontSize: '0.7rem',
                     textTransform: 'uppercase',
-                    color: 'var(--neon-cyan)',
+                    color: 'var(--color-emerald)',
                     fontFamily: 'var(--font-mono)',
                     fontWeight: 'bold',
                   }}
@@ -1014,7 +1007,7 @@ export default function UploadSection({
                     color: 'var(--text-primary)',
                   }}
                 >
-                  <FileText size={16} className="glow-cyan" />
+                  <FileText size={16} className="tone-emerald" />
                   {fileDetails?.name}
                 </h3>
               </div>
@@ -1088,7 +1081,7 @@ export default function UploadSection({
               <p
                 role="alert"
                 style={{
-                  color: 'var(--neon-red)',
+                  color: 'var(--color-error)',
                   fontSize: '0.78rem',
                   marginBottom: '12px',
                 }}
@@ -1106,7 +1099,7 @@ export default function UploadSection({
                 className="glass-card"
                 style={{
                   padding: '12px',
-                  background: 'rgba(255,255,255,0.45)',
+                  background: 'rgba(255,254,251,0.45)',
                   borderRadius: '8px',
                   border: '1px solid var(--border-glow)',
                 }}
@@ -1132,7 +1125,7 @@ export default function UploadSection({
                   <span
                     style={{
                       fontSize: '0.7rem',
-                      color: 'var(--neon-cyan)',
+                      color: 'var(--color-emerald)',
                     }}
                   >
                     {fileDetails?.format}
@@ -1144,7 +1137,7 @@ export default function UploadSection({
                 className="glass-card"
                 style={{
                   padding: '12px',
-                  background: 'rgba(255,255,255,0.45)',
+                  background: 'rgba(255,254,251,0.45)',
                   borderRadius: '8px',
                   border: '1px solid var(--border-glow)',
                 }}
@@ -1175,7 +1168,7 @@ export default function UploadSection({
                 className="glass-card"
                 style={{
                   padding: '12px',
-                  background: 'rgba(255,255,255,0.45)',
+                  background: 'rgba(255,254,251,0.45)',
                   borderRadius: '8px',
                   border: '1px solid var(--border-glow)',
                 }}
@@ -1193,7 +1186,7 @@ export default function UploadSection({
                   style={{
                     fontSize: '1rem',
                     fontWeight: 'bold',
-                    color: 'var(--neon-cyan)',
+                    color: 'var(--color-emerald)',
                     marginTop: '4px',
                     fontFamily: 'var(--font-mono)',
                     display: 'flex',
@@ -1207,8 +1200,8 @@ export default function UploadSection({
                     style={{
                       fontSize: '0.65rem',
                       padding: '1px 4px',
-                      background: 'rgba(36, 155, 117, 0.12)',
-                      color: 'var(--neon-emerald)',
+                      background: 'var(--color-emerald-soft)',
+                      color: 'var(--color-emerald)',
                       borderRadius: '4px',
                     }}
                   >
@@ -1221,7 +1214,7 @@ export default function UploadSection({
                 className="glass-card"
                 style={{
                   padding: '12px',
-                  background: 'rgba(255,255,255,0.45)',
+                  background: 'rgba(255,254,251,0.45)',
                   borderRadius: '8px',
                   border: '1px solid var(--border-glow)',
                 }}
@@ -1239,7 +1232,7 @@ export default function UploadSection({
                   style={{
                     fontSize: '1rem',
                     fontWeight: 'bold',
-                    color: 'var(--neon-gold)',
+                    color: 'var(--color-emerald)',
                     marginTop: '4px',
                     fontFamily: 'var(--font-mono)',
                   }}
@@ -1254,8 +1247,8 @@ export default function UploadSection({
               className="glass-card"
               style={{
                 padding: '12px',
-                background: 'rgba(101, 88, 232, 0.05)',
-                borderColor: 'rgba(101, 88, 232, 0.18)',
+                background: 'var(--color-sage-soft)',
+                borderColor: 'var(--color-border)',
                 borderRadius: '8px',
                 marginBottom: '20px',
               }}
@@ -1263,7 +1256,7 @@ export default function UploadSection({
               <h4
                 style={{
                   fontSize: '0.8rem',
-                  color: 'var(--neon-gold)',
+                  color: 'var(--color-emerald)',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '6px',
@@ -1271,7 +1264,7 @@ export default function UploadSection({
                   fontWeight: 'bold',
                 }}
               >
-                <Sparkles size={12} className="glow-violet" />
+                <Sparkles size={12} className="tone-sage" />
                 Dataset validation (source records unchanged)
               </h4>
               <p
@@ -1280,8 +1273,8 @@ export default function UploadSection({
                   fontSize: '0.82rem',
                   fontWeight: 700,
                   color: activeProfile?.validation_status === 'Valid'
-                    ? 'var(--neon-emerald)'
-                    : 'var(--neon-gold)',
+                    ? 'var(--color-emerald)'
+                    : 'var(--color-error)',
                   margin: '0 0 8px',
                 }}
               >
@@ -1431,7 +1424,7 @@ export default function UploadSection({
               <p
                 role="alert"
                 style={{
-                  color: 'var(--neon-red)',
+                  color: 'var(--color-error)',
                   fontSize: '0.82rem',
                   marginBottom: '12px',
                 }}
@@ -1462,7 +1455,7 @@ export default function UploadSection({
                   cursor: conversionLoading ? 'wait' : 'pointer',
                 }}
               >
-                <Play size={14} fill="#ffffff" stroke="none" />
+                <Play size={14} fill="var(--color-card)" stroke="none" />
 
                 <span>
                   {conversionLoading

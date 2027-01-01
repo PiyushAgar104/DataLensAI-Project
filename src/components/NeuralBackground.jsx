@@ -12,12 +12,12 @@ export default function NeuralBackground() {
     let width = (canvas.width = window.innerWidth);
     let height = (canvas.height = window.innerHeight);
 
-    // Color system for Titanium Glass AI
+    // Restrained brand tones for the ambient background.
     const colors = {
-      ambientBlue: 'rgba(37, 99, 235, 0.035)',   // Royal Blue (#2563EB)
-      ambientCyan: 'rgba(6, 182, 212, 0.025)',   // Accent Cyan (#06B6D4)
-      titaniumSilver: 'rgba(209, 213, 219, 0.05)', // Titanium (#D1D5DB)
-      glassHighlight: 'rgba(255, 255, 255, 0.75)',
+      ambientBlue: 'rgba(183, 201, 154, 0.12)',
+      ambientCyan: 'rgba(216, 191, 160, 0.12)',
+      titaniumSilver: 'rgba(228, 222, 210, 0.12)',
+      glassHighlight: 'rgba(255, 254, 251, 0.75)',
     };
 
     // Luxury Floating Glass Spheres
@@ -71,10 +71,10 @@ export default function NeuralBackground() {
           this.y,
           currentRadius
         );
-        grad.addColorStop(0, `rgba(255, 255, 255, ${this.opacity * 0.75})`);
-        grad.addColorStop(0.3, `rgba(255, 255, 255, ${this.opacity * 0.25})`);
-        grad.addColorStop(0.85, `rgba(229, 231, 235, ${this.opacity * 0.12})`); // Silver
-        grad.addColorStop(1, `rgba(209, 213, 219, ${this.opacity * 0.28})`);   // Titanium border glow
+        grad.addColorStop(0, `rgba(255, 254, 251, ${this.opacity * 0.75})`);
+        grad.addColorStop(0.3, `rgba(255, 254, 251, ${this.opacity * 0.25})`);
+        grad.addColorStop(0.85, `rgba(228, 222, 210, ${this.opacity * 0.12})`);
+        grad.addColorStop(1, `rgba(228, 222, 210, ${this.opacity * 0.28})`);
         
         ctx.fillStyle = grad;
         ctx.fill();
@@ -83,7 +83,7 @@ export default function NeuralBackground() {
         ctx.beginPath();
         ctx.arc(this.x, this.y, currentRadius, 0, Math.PI * 2);
         ctx.lineWidth = 0.8;
-        ctx.strokeStyle = `rgba(209, 213, 219, ${this.opacity * 0.45})`;
+        ctx.strokeStyle = `rgba(228, 222, 210, ${this.opacity * 0.45})`;
         ctx.stroke();
 
         // 4. Highlight Crescent (upper-left light reflection)
@@ -172,9 +172,9 @@ export default function NeuralBackground() {
       draw() {
         ctx.beginPath();
         ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(209, 213, 219, ${this.opacity * 0.5})`; // Silver
+        ctx.fillStyle = `rgba(228, 222, 210, ${this.opacity * 0.5})`;
         ctx.shadowBlur = 1;
-        ctx.shadowColor = '#D1D5DB';
+        ctx.shadowColor = '#D8BFA0';
         ctx.fill();
         ctx.shadowBlur = 0; // reset
       }
@@ -237,8 +237,7 @@ export default function NeuralBackground() {
     window.addEventListener('resize', handleResize);
 
     const render = () => {
-      // Base background: #F8FAFC
-      ctx.fillStyle = '#F8FAFC';
+      ctx.fillStyle = '#F4F0E8';
       ctx.fillRect(0, 0, width, height);
 
       // 1. Draw Ambient Lights

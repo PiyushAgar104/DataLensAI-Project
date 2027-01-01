@@ -1,29 +1,43 @@
-/* DataLensAI Intelligence Studio theme */
+/* DataLensAI brand palette */
 :root {
-  --bg-dark: #F6F5F2;
-  --bg-card: #FFFFFF;
-  --bg-card-hover: #FFFFFF;
-  --surface-warm: #F6F5F2;
-  --sidebar: #171A2B;
-  --border-glow: #E9E8EF;
-  --border-glow-hover: #D8D6E3;
-  --primary: #6558E8;
-  --secondary: #A78BFA;
-  --accent: #6558E8;
-  --accent-soft: rgba(101, 88, 232, 0.1);
-  --highlight: #D9D2FF;
-  --neon-cyan: #6558E8;
-  --neon-cyan-glow: rgba(101, 88, 232, 0.12);
-  --neon-violet: #A78BFA;
-  --neon-violet-glow: rgba(167, 139, 250, 0.12);
-  --neon-emerald: #249B75;
-  --neon-emerald-glow: rgba(36, 155, 117, 0.12);
-  --neon-gold: #D99A36;
-  --neon-gold-glow: rgba(217, 154, 54, 0.12);
-  --neon-red: #D65B69;
-  --text-primary: #202338;
-  --text-secondary: #85899B;
-  --text-muted: #A0A2B0;
+  --color-champagne: #F4F0E8;
+  --color-graphite: #242A27;
+  --color-emerald: #28765B;
+  --color-sage: #B7C99A;
+  --color-sand: #D8BFA0;
+  --color-card: #FFFEFB;
+  --color-border: #E4DED2;
+  --color-secondary: #74776F;
+  --color-error: #B94C45;
+  --color-emerald-soft: rgba(40, 118, 91, 0.1);
+  --color-graphite-soft: rgba(36, 42, 39, 0.06);
+  --color-sage-soft: rgba(183, 201, 154, 0.24);
+  --color-sand-soft: rgba(216, 191, 160, 0.24);
+  --color-error-soft: rgba(185, 76, 69, 0.1);
+  --color-card-soft: rgba(255, 254, 251, 0.84);
+  --bg-dark: var(--color-champagne);
+  --bg-card: var(--color-card);
+  --bg-card-hover: var(--color-card);
+  --surface-warm: var(--color-champagne);
+  --sidebar: var(--color-graphite);
+  --border-glow: var(--color-border);
+  --border-glow-hover: var(--color-sand);
+  --primary: var(--color-emerald);
+  --secondary: var(--color-emerald);
+  --accent: var(--color-emerald);
+  --accent-soft: var(--color-emerald-soft);
+  --highlight: var(--color-sage-soft);
+  --text-primary: var(--color-graphite);
+  --text-secondary: var(--color-secondary);
+  --text-muted: var(--color-secondary);
+  --type-display: clamp(2.5rem, 5vw, 4rem);
+  --type-heading: clamp(1.75rem, 3vw, 2.5rem);
+  --type-body: 1rem;
+  --type-caption: 0.75rem;
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'Space Mono', monospace;
   --transition-smooth: all 0.2s ease;
@@ -58,12 +72,12 @@ html, body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(209, 213, 219, 0.6);
+  background: var(--color-sand);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(209, 213, 219, 0.9);
+  background: var(--color-secondary);
 }
 
 /* Typography */
@@ -85,8 +99,8 @@ h1, h2, h3, h4, h5, h6 {
   left: 0;
   width: 100vw;
   height: 100vh;
-  background: radial-gradient(circle at 10% 20%, rgba(101, 88, 232, 0.025) 0%, transparent 40%),
-              radial-gradient(circle at 90% 80%, rgba(167, 139, 250, 0.025) 0%, transparent 45%);
+  background: radial-gradient(circle at 10% 20%, var(--color-sage-soft) 0%, transparent 40%),
+              radial-gradient(circle at 90% 80%, var(--color-sand-soft) 0%, transparent 45%);
   z-index: -3;
   pointer-events: none;
 }
@@ -99,8 +113,8 @@ h1, h2, h3, h4, h5, h6 {
   right: 0;
   bottom: 0;
   background-image: 
-    linear-gradient(rgba(32, 35, 56, 0.025) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(32, 35, 56, 0.025) 1px, transparent 1px);
+    linear-gradient(var(--color-graphite-soft) 1px, transparent 1px),
+    linear-gradient(90deg, var(--color-graphite-soft) 1px, transparent 1px);
   background-size: 50px 50px;
 }
 
@@ -109,18 +123,18 @@ h1, h2, h3, h4, h5, h6 {
   background: var(--bg-card);
   border: 1px solid var(--border-glow);
   border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(32, 35, 56, 0.035);
+  box-shadow: 0 2px 8px var(--color-graphite-soft);
   transition: var(--transition-smooth);
   color: var(--text-primary);
 }
 
 .glass-card:hover {
   border-color: var(--border-glow-hover);
-  box-shadow: 0 4px 12px rgba(32, 35, 56, 0.055);
+  box-shadow: 0 4px 12px var(--color-graphite-soft);
 }
 
 .glass-input {
-  background: rgba(255, 255, 255, 0.75);
+  background: var(--color-card-soft);
   border: 1px solid var(--border-glow);
   border-radius: 8px;
   color: var(--text-primary);
@@ -128,42 +142,38 @@ h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-sans);
   font-size: 0.9rem;
   transition: var(--transition-fast);
-  box-shadow: inset 0 1px 2px rgba(32, 35, 56, 0.025);
+  box-shadow: inset 0 1px 2px var(--color-graphite-soft);
 }
 
 .glass-input:focus {
   outline: none;
   border-color: var(--primary);
-  background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(101, 88, 232, 0.12);
+  background: var(--color-card);
+  box-shadow: 0 0 0 3px var(--color-emerald-soft);
 }
 
-/* Glow indicators */
-.glow-cyan {
-  color: var(--neon-cyan);
+/* Semantic accent indicators */
+.tone-emerald {
+  color: var(--color-emerald);
 }
 
-.glow-violet {
-  color: var(--neon-violet);
+.tone-sage {
+  color: var(--color-emerald);
 }
 
-.glow-emerald {
-  color: var(--neon-emerald);
+.tone-sand {
+  color: var(--color-sand);
 }
 
-.glow-amber {
-  color: var(--neon-gold);
-}
-
-.glow-red {
-  color: var(--neon-red);
+.tone-error {
+  color: var(--color-error);
 }
 
 /* Buttons */
 .btn-primary {
   position: relative;
   background: var(--accent);
-  color: #ffffff;
+  color: var(--color-card);
   padding: 12px 24px;
   border: none;
   border-radius: 8px;
@@ -171,16 +181,16 @@ h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-sans);
   cursor: pointer;
   transition: var(--transition-fast);
-  box-shadow: 0 3px 8px rgba(101, 88, 232, 0.18);
+  box-shadow: 0 3px 8px var(--color-emerald-soft);
 }
 
 .btn-primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 5px 12px rgba(101, 88, 232, 0.22);
+  box-shadow: 0 5px 12px var(--color-emerald-soft);
 }
 
 .btn-secondary {
-  background: rgba(255, 255, 255, 0.7);
+  background: var(--color-card-soft);
   border: 1px solid var(--border-glow);
   color: var(--text-primary);
   padding: 12px 24px;
@@ -189,12 +199,12 @@ h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-sans);
   cursor: pointer;
   transition: var(--transition-fast);
-  box-shadow: 0 2px 8px rgba(148, 163, 184, 0.05);
+  box-shadow: 0 2px 8px var(--color-graphite-soft);
 }
 
 .btn-secondary:hover {
-  background: #ffffff;
-  border-color: var(--neon-cyan);
+  background: var(--color-card);
+  border-color: var(--color-emerald);
   transform: translateY(-1px);
 }
 
@@ -215,29 +225,6 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* DataLensAI workspace system */
-:root {
-  --bg-dark: #F6F5F2;
-  --bg-card: #FFFFFF;
-  --bg-card-hover: #FFFFFF;
-  --surface-warm: #F6F5F2;
-  --sidebar: #171A2B;
-  --border-glow: #E9E8EF;
-  --border-glow-hover: #D8D6E3;
-  --primary: #6558E8;
-  --secondary: #A78BFA;
-  --accent: #6558E8;
-  --accent-soft: rgba(101, 88, 232, 0.1);
-  --highlight: #D9D2FF;
-  --neon-cyan: #6558E8;
-  --neon-violet: #A78BFA;
-  --neon-emerald: #249B75;
-  --neon-gold: #D99A36;
-  --neon-red: #D65B69;
-  --text-primary: #202338;
-  --text-secondary: #85899B;
-  --text-muted: #A0A2B0;
-}
-
 html, body {
   background: var(--bg-dark);
 }
@@ -246,7 +233,7 @@ html, body {
 .workspace-header {
   background: var(--bg-card);
   backdrop-filter: none;
-  box-shadow: 0 2px 8px rgba(32, 35, 56, 0.04);
+  box-shadow: 0 2px 8px var(--color-graphite-soft);
   border-color: var(--border-glow);
 }
 
@@ -256,26 +243,26 @@ html, body {
 }
 
 .glass-input {
-  background: #ffffff;
+  background: var(--color-card);
   border-color: var(--border-glow);
   color: var(--text-primary);
 }
 
 .glass-input:focus {
-  background: #ffffff;
+  background: var(--color-card);
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .btn-primary {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--color-card);
   box-shadow: none;
 }
 
 .btn-primary:hover {
-  background: #5547D3;
-  box-shadow: 0 5px 12px rgba(101, 88, 232, 0.2);
+  background: var(--color-emerald);
+  box-shadow: 0 5px 12px var(--color-emerald-soft);
 }
 
 .btn-secondary {
@@ -310,9 +297,9 @@ html, body {
   gap: 8px;
   padding: 18px 12px;
   background: var(--sidebar);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 254, 251, 0.12);
   border-radius: 16px;
-  box-shadow: 0 8px 24px rgba(23, 26, 43, 0.12);
+  box-shadow: 0 8px 24px rgba(36, 42, 39, 0.12);
 }
 
 .app-sidebar-brand {
@@ -322,7 +309,7 @@ html, body {
   padding: 4px 8px 22px;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: #FFFFFF;
+  color: var(--color-card);
 }
 
 .brand-mark {
@@ -331,8 +318,8 @@ html, body {
   width: 28px;
   height: 28px;
   border-radius: 9px;
-  background: linear-gradient(145deg, var(--accent), var(--secondary));
-  color: #ffffff;
+  background: var(--color-emerald);
+  color: var(--color-card);
 }
 
 .sidebar-link {
@@ -344,7 +331,7 @@ html, body {
   border: 0;
   border-radius: 10px;
   background: transparent;
-  color: rgba(255, 255, 255, 0.68);
+  color: rgba(255, 254, 251, 0.78);
   text-align: left;
   cursor: pointer;
   font: inherit;
@@ -353,12 +340,12 @@ html, body {
 
 .sidebar-link:hover,
 .sidebar-link.active {
-  background: rgba(255, 255, 255, 0.08);
-  color: #FFFFFF;
+  background: rgba(183, 201, 154, 0.16);
+  color: var(--color-card);
 }
 
 .sidebar-link.active {
-  box-shadow: inset 2px 0 var(--secondary);
+  box-shadow: inset 3px 0 var(--color-emerald);
 }
 
 .sidebar-badge {
@@ -366,8 +353,8 @@ html, body {
   min-width: 22px;
   padding: 2px 6px;
   border-radius: 999px;
-  background: rgba(217, 210, 255, 0.16);
-  color: #D9D2FF;
+  background: rgba(183, 201, 154, 0.2);
+  color: var(--color-sage);
   font-size: 0.65rem;
   text-align: center;
 }
@@ -456,7 +443,7 @@ html, body {
   padding: 2px;
   border: 1px solid var(--border-glow);
   border-radius: 7px;
-  background: #F0EFF4;
+  background: var(--color-champagne);
 }
 
 .chart-type-toggle button {
@@ -473,7 +460,7 @@ html, body {
 .chart-type-toggle button.active {
   background: var(--bg-card);
   color: var(--accent);
-  box-shadow: 0 1px 3px rgba(23, 32, 51, 0.12);
+  box-shadow: 0 1px 3px var(--color-graphite-soft);
 }
 
 .app-footer {
@@ -560,7 +547,7 @@ html, body {
   left: 0;
   width: 100%;
   height: 100%;
-  background: rgba(101, 88, 232, 0.035);
+  background: var(--color-emerald-soft);
   pointer-events: none;
 }
 

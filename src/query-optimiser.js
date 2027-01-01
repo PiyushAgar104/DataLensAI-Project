@@ -62,28 +62,28 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const treeData = {
         name: "LIMIT (0, 100)",
-        color: "#8b5cf6", // Violet
+        color: "#28765B",
         x: 300, y: 50,
         children: [
             {
                 name: "HASH JOIN",
-                color: "#8b5cf6",
+                color: "#28765B",
                 x: 300, y: 150,
                 children: [
                     {
                         name: "KEY LOOKUP (users)",
-                        color: "#06b6d4", // Cyan
+                        color: "#B7C99A",
                         x: 180, y: 260,
                         children: [
-                            { name: "PK_USERS_INDEX", color: "#10b981", x: 100, y: 350 }
+                            { name: "PK_USERS_INDEX", color: "#28765B", x: 100, y: 350 }
                         ]
                     },
                     {
                         name: "TABLE SCAN (orders)",
-                        color: "#ef4444", // Red warning
+                        color: "#B94C45",
                         x: 420, y: 260,
                         children: [
-                            { name: "SEQUENTIAL SCAN", color: "#ef4444", x: 500, y: 350 }
+                            { name: "SEQUENTIAL SCAN", color: "#B94C45", x: 500, y: 350 }
                         ]
                     }
                 ]
@@ -102,7 +102,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const d = `M ${node.x} ${node.y} C ${node.x} ${(node.y + child.y)/2}, ${child.x} ${(node.y + child.y)/2}, ${child.x} ${child.y}`;
                     path.setAttribute("d", d);
                     path.setAttribute("fill", "none");
-                    path.setAttribute("stroke", "rgba(139, 92, 246, 0.2)");
+                    path.setAttribute("stroke", "rgba(40, 118, 91, 0.2)");
                     path.setAttribute("stroke-width", "3");
                     path.setAttribute("class", "tree-branch");
                     treeSvg.appendChild(path);
@@ -110,7 +110,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     // Glowing packet pulses running along branches
                     const pulse = document.createElementNS("http://www.w3.org/2000/svg", "circle");
                     pulse.setAttribute("r", "4");
-                    pulse.setAttribute("fill", "#06b6d4");
+                    pulse.setAttribute("fill", "#28765B");
                     
                     const animateX = document.createElementNS("http://www.w3.org/2000/svg", "animate");
                     animateX.setAttribute("attributeName", "cx");
@@ -151,7 +151,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // Core center
             const center = document.createElementNS("http://www.w3.org/2000/svg", "circle");
             center.setAttribute("r", "6");
-            center.setAttribute("fill", "#ffffff");
+            center.setAttribute("fill", "#FFFEFB");
             group.appendChild(center);
 
             // Node name
@@ -184,7 +184,7 @@ document.addEventListener('DOMContentLoaded', () => {
         triggerLog(`[SUCCESS] Generated query plan with cost 1.84 ms. Optimized indexing schemas loaded.`);
 
         // Flash nodes
-        gsap.from(".tree-branch", { strokeWidth: 8, stroke: "#00ff88", duration: 1.0 });
+        gsap.from(".tree-branch", { strokeWidth: 8, stroke: "#28765B", duration: 1.0 });
 
         const dGroup = document.createElement('div');
         dGroup.className = "chat-msg";

@@ -231,8 +231,8 @@ export default function LandingPage({
                   gap: '11px',
                   padding: '12px 15px',
                   borderRadius: '12px',
-                  background: 'rgba(101, 88, 232, 0.07)',
-                  border: '1px solid rgba(101, 88, 232, 0.14)',
+                  background: 'var(--color-emerald-soft)',
+                  border: '1px solid var(--color-emerald-soft)',
                   width: 'fit-content'
                 }}
               >
@@ -262,8 +262,8 @@ export default function LandingPage({
                 alignSelf: 'flex-start',
                 padding: '7px 13px',
                 borderRadius: '30px',
-                background: 'rgba(101, 88, 232, 0.08)',
-                border: '1px solid rgba(101, 88, 232, 0.18)',
+                background: 'var(--color-emerald-soft)',
+                border: '1px solid var(--color-emerald-soft)',
                 color: 'var(--primary)',
                 fontSize: '0.72rem',
                 fontWeight: 'bold',
@@ -395,8 +395,8 @@ export default function LandingPage({
                   fontSize: '0.68rem',
                   padding: '6px 10px',
                   borderRadius: '20px',
-                  background: 'rgba(16,185,129,0.10)',
-                  color: '#059669'
+                  background: 'var(--color-sage-soft)',
+                  color: 'var(--color-emerald)'
                 }}>
                   Live preview
                 </span>
@@ -413,7 +413,7 @@ export default function LandingPage({
                     style={{
                       padding: '16px',
                       borderRadius: '12px',
-                      background: 'rgba(101, 88, 232, 0.055)',
+                      background: 'var(--color-emerald-soft)',
                       border: '1px solid var(--border-glow)'
                     }}
                   >
@@ -539,7 +539,7 @@ export default function LandingPage({
 
             {usageError && (
               <p style={{
-                color: '#dc6464',
+                color: 'var(--color-error)',
                 fontSize: '0.78rem',
                 marginTop: '8px'
               }}>

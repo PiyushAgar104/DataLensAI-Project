@@ -28,9 +28,9 @@ export default function VisualizationZone() {
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 01 // REVENUE TREND LINE</span>
         <div style={{ flex: 1, height: '110px', marginTop: '12px' }}>
           <svg viewBox="0 0 200 80" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
-            <path d="M 10 70 L 190 70" stroke="rgba(91,127,255,0.06)" />
-            <path d="M 10 70 Q 50 60 90 30 T 170 35 T 190 10" fill="none" stroke="var(--neon-cyan)" strokeWidth="2.5" style={{ filter: 'drop-shadow(0 0 3px var(--neon-cyan-glow))' }} />
-            <circle cx="190" cy="10" r="3.5" fill="#ffffff" stroke="var(--neon-cyan)" strokeWidth="2" />
+            <path d="M 10 70 L 190 70" stroke="var(--color-emerald-soft)" />
+            <path d="M 10 70 Q 50 60 90 30 T 170 35 T 190 10" fill="none" stroke="var(--color-emerald)" strokeWidth="2.5" style={{ filter: 'drop-shadow(0 0 3px var(--color-emerald-soft))' }} />
+            <circle cx="190" cy="10" r="3.5" fill="var(--color-card)" stroke="var(--color-emerald)" strokeWidth="2" />
           </svg>
         </div>
       </div>
@@ -40,9 +40,9 @@ export default function VisualizationZone() {
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 02 // PROFIT TREND WAVE</span>
         <div style={{ flex: 1, height: '110px', marginTop: '12px' }}>
           <svg viewBox="0 0 200 80" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
-            <path d="M 10 70 L 190 70" stroke="rgba(123,97,255,0.06)" />
-            <path d="M 10 65 Q 60 40 110 50 T 190 20" fill="none" stroke="var(--neon-violet)" strokeWidth="2.5" />
-            <path d="M 10 65 Q 60 40 110 50 T 190 20 L 190 70 L 10 70 Z" fill="rgba(123,97,255,0.04)" />
+            <path d="M 10 70 L 190 70" stroke="var(--color-sage-soft)" />
+            <path d="M 10 65 Q 60 40 110 50 T 190 20" fill="none" stroke="var(--color-sage)" strokeWidth="2.5" />
+            <path d="M 10 65 Q 60 40 110 50 T 190 20 L 190 70 L 10 70 Z" fill="var(--color-sage-soft)" />
           </svg>
         </div>
       </div>
@@ -52,8 +52,8 @@ export default function VisualizationZone() {
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 03 // CUSTOMER ACQUISITION</span>
         <div style={{ flex: 1, height: '110px', marginTop: '12px' }}>
           <svg viewBox="0 0 200 80" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
-            <path d="M 10 70 L 190 70" stroke="rgba(91,127,255,0.06)" />
-            <path d="M 10 68 Q 60 55 110 40 T 190 15" fill="none" stroke="var(--neon-cyan)" strokeWidth="2.5" />
+            <path d="M 10 70 L 190 70" stroke="var(--color-emerald-soft)" />
+            <path d="M 10 68 Q 60 55 110 40 T 190 15" fill="none" stroke="var(--color-emerald)" strokeWidth="2.5" />
           </svg>
         </div>
       </div>
@@ -63,16 +63,16 @@ export default function VisualizationZone() {
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 04 // CATEGORY SHARE</span>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '12px' }}>
           {[
-            { n: 'Electronics', v: '42%', c: 'var(--neon-gold)' },
-            { n: 'Software Lic.', v: '34%', c: 'var(--neon-cyan)' },
-            { n: 'Hardware', v: '24%', c: 'var(--neon-violet)' }
+            { n: 'Electronics', v: '42%', c: 'var(--color-sand)' },
+            { n: 'Software Lic.', v: '34%', c: 'var(--color-emerald)' },
+            { n: 'Hardware', v: '24%', c: 'var(--color-sage)' }
           ].map(cat => (
             <div key={cat.n} style={{ fontSize: '0.75rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2px' }}>
                 <span style={{ fontWeight: '500' }}>{cat.n}</span>
                 <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 'bold' }}>{cat.v}</span>
               </div>
-              <div style={{ width: '100%', height: '5px', background: 'rgba(91,127,255,0.05)', borderRadius: '2.5px', overflow: 'hidden' }}>
+              <div style={{ width: '100%', height: '5px', background: 'var(--color-emerald-soft)', borderRadius: '2.5px', overflow: 'hidden' }}>
                 <div style={{ height: '100%', width: cat.v, background: cat.c }} />
               </div>
             </div>
@@ -85,11 +85,11 @@ export default function VisualizationZone() {
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 05 // WATERFALL VARIANCE</span>
         <div style={{ flex: 1, height: '110px', marginTop: '12px' }}>
           <svg viewBox="0 0 200 80" style={{ width: '100%', height: '100%' }}>
-            <rect x="15" y="20" width="20" height="50" fill="var(--neon-cyan)" rx="2" />
-            <rect x="55" y="10" width="20" height="10" fill="var(--neon-gold)" rx="2" />
-            <rect x="95" y="10" width="20" height="20" fill="var(--neon-red)" rx="2" />
-            <rect x="135" y="30" width="20" height="15" fill="var(--neon-emerald)" rx="2" />
-            <rect x="165" y="30" width="20" height="40" fill="var(--neon-cyan)" rx="2" />
+            <rect x="15" y="20" width="20" height="50" fill="var(--color-emerald)" rx="2" />
+            <rect x="55" y="10" width="20" height="10" fill="var(--color-sand)" rx="2" />
+            <rect x="95" y="10" width="20" height="20" fill="var(--color-error)" rx="2" />
+            <rect x="135" y="30" width="20" height="15" fill="var(--color-emerald)" rx="2" />
+            <rect x="165" y="30" width="20" height="40" fill="var(--color-emerald)" rx="2" />
           </svg>
         </div>
       </div>
@@ -101,8 +101,8 @@ export default function VisualizationZone() {
           {['98%', '74%', '42%', '18%'].map((w, i) => (
             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', width: '20px' }}>L{i+1}</span>
-              <div style={{ flex: 1, height: '14px', background: 'rgba(91,127,255,0.04)', border: '1px solid rgba(91,127,255,0.1)', borderRadius: '3px' }}>
-                <div style={{ height: '100%', width: w, background: 'var(--neon-cyan)', opacity: 0.8, borderRadius: '2px' }} />
+              <div style={{ flex: 1, height: '14px', background: 'var(--color-emerald-soft)', border: '1px solid var(--color-emerald-soft)', borderRadius: '3px' }}>
+                <div style={{ height: '100%', width: w, background: 'var(--color-emerald)', opacity: 0.8, borderRadius: '2px' }} />
               </div>
             </div>
           ))}
@@ -118,10 +118,10 @@ export default function VisualizationZone() {
       <div className="glass-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column' }}>
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 07 // CAPACITY TREEMAP</span>
         <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '4px', height: '110px', marginTop: '12px' }}>
-          <div style={{ background: 'rgba(91,127,255,0.08)', border: '1px solid rgba(91,127,255,0.2)', padding: '6px', fontSize: '0.65rem', borderRadius: '4px' }}>Postgres</div>
+          <div style={{ background: 'var(--color-emerald-soft)', border: '1px solid var(--color-emerald-soft)', padding: '6px', fontSize: '0.65rem', borderRadius: '4px' }}>Postgres</div>
           <div style={{ display: 'grid', gridTemplateRows: '1fr 1fr', gap: '4px' }}>
-            <div style={{ background: 'rgba(255,184,107,0.08)', border: '1px solid rgba(255,184,107,0.2)', padding: '6px', fontSize: '0.65rem', borderRadius: '4px' }}>MongoDB</div>
-            <div style={{ background: 'rgba(255,255,255,0.2)', border: '1px solid rgba(0,0,0,0.05)', padding: '6px', fontSize: '0.65rem', borderRadius: '4px' }}>S3</div>
+            <div style={{ background: 'var(--color-sand-soft)', border: '1px solid var(--color-sand-soft)', padding: '6px', fontSize: '0.65rem', borderRadius: '4px' }}>MongoDB</div>
+            <div style={{ background: 'rgba(255,255,255,0.2)', border: '1px solid var(--color-graphite-soft)', padding: '6px', fontSize: '0.65rem', borderRadius: '4px' }}>S3</div>
           </div>
         </div>
       </div>
@@ -131,9 +131,9 @@ export default function VisualizationZone() {
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold', alignSelf: 'flex-start' }}>WIDGET 08 // RADAR VECTORS</span>
         <div style={{ height: '110px', width: '110px', marginTop: '12px' }}>
           <svg viewBox="0 0 100 100" style={{ width: '100%', height: '100%' }}>
-            <polygon points="50,10 90,35 90,75 50,95 10,75 10,35" fill="none" stroke="rgba(91,127,255,0.1)" />
-            <polygon points="50,25 80,45 80,65 50,80 20,65 20,45" fill="none" stroke="rgba(91,127,255,0.1)" />
-            <polygon points="50,15 85,38 75,70 50,78 30,60 15,40" fill="rgba(91,127,255,0.08)" stroke="var(--neon-cyan)" strokeWidth="1.5" />
+            <polygon points="50,10 90,35 90,75 50,95 10,75 10,35" fill="none" stroke="var(--color-emerald-soft)" />
+            <polygon points="50,25 80,45 80,65 50,80 20,65 20,45" fill="none" stroke="var(--color-emerald-soft)" />
+            <polygon points="50,15 85,38 75,70 50,78 30,60 15,40" fill="var(--color-emerald-soft)" stroke="var(--color-emerald)" strokeWidth="1.5" />
           </svg>
         </div>
       </div>
@@ -141,10 +141,10 @@ export default function VisualizationZone() {
       {/* 9. Geographic Heatmap */}
       <div className="glass-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column' }}>
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 09 // GEOGRAPHIC HEATMAP</span>
-        <div style={{ flex: 1, height: '110px', border: '1px solid rgba(91,127,255,0.08)', position: 'relative', marginTop: '12px', background: 'rgba(255,255,255,0.3)', borderRadius: '8px' }}>
-          <div style={{ position: 'absolute', top: '30%', left: '20%', width: '6px', height: '6px', background: 'var(--neon-cyan)', borderRadius: '50%' }} />
-          <div style={{ position: 'absolute', top: '25%', left: '60%', width: '6px', height: '6px', background: 'var(--neon-cyan)', borderRadius: '50%' }} />
-          <div style={{ position: 'absolute', top: '60%', left: '80%', width: '6px', height: '6px', background: 'var(--neon-gold)', borderRadius: '50%' }} />
+        <div style={{ flex: 1, height: '110px', border: '1px solid var(--color-emerald-soft)', position: 'relative', marginTop: '12px', background: 'var(--color-card-soft)', borderRadius: '8px' }}>
+          <div style={{ position: 'absolute', top: '30%', left: '20%', width: '6px', height: '6px', background: 'var(--color-emerald)', borderRadius: '50%' }} />
+          <div style={{ position: 'absolute', top: '25%', left: '60%', width: '6px', height: '6px', background: 'var(--color-emerald)', borderRadius: '50%' }} />
+          <div style={{ position: 'absolute', top: '60%', left: '80%', width: '6px', height: '6px', background: 'var(--color-sand)', borderRadius: '50%' }} />
         </div>
       </div>
 
@@ -153,11 +153,11 @@ export default function VisualizationZone() {
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 10 // SANKEY FLOW LINKS</span>
         <div style={{ flex: 1, height: '110px', marginTop: '12px' }}>
           <svg viewBox="0 0 200 80" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
-            <rect x="10" y="10" width="8" height="20" fill="var(--neon-cyan)" rx="1" />
-            <rect x="10" y="50" width="8" height="20" fill="var(--neon-gold)" rx="1" />
-            <rect x="180" y="25" width="8" height="30" fill="var(--neon-cyan)" rx="1" />
-            <path d="M 18 20 C 80 20 110 30 180 30" fill="none" stroke="rgba(91,127,255,0.15)" strokeWidth="6" />
-            <path d="M 18 60 C 80 60 110 45 180 45" fill="none" stroke="rgba(255,184,107,0.15)" strokeWidth="4" />
+            <rect x="10" y="10" width="8" height="20" fill="var(--color-emerald)" rx="1" />
+            <rect x="10" y="50" width="8" height="20" fill="var(--color-sand)" rx="1" />
+            <rect x="180" y="25" width="8" height="30" fill="var(--color-emerald)" rx="1" />
+            <path d="M 18 20 C 80 20 110 30 180 30" fill="none" stroke="var(--color-emerald-soft)" strokeWidth="6" />
+            <path d="M 18 60 C 80 60 110 45 180 45" fill="none" stroke="var(--color-sand-soft)" strokeWidth="4" />
           </svg>
         </div>
       </div>
@@ -170,7 +170,7 @@ export default function VisualizationZone() {
             <div 
               key={i} 
               style={{ 
-                background: i % 5 === 0 ? 'var(--neon-gold)' : 'var(--neon-cyan)', 
+                background: i % 5 === 0 ? 'var(--color-sand)' : 'var(--color-emerald)',
                 opacity: i % 5 === 0 ? 0.7 : (i % 3 === 0 ? 0.3 : 0.1),
                 borderRadius: '2px'
               }} 
@@ -184,9 +184,9 @@ export default function VisualizationZone() {
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 12 // REGRESSION FORECAST</span>
         <div style={{ flex: 1, height: '110px', marginTop: '12px' }}>
           <svg viewBox="0 0 200 80" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
-            <path d="M 10 60 L 100 50 L 190 30" fill="none" stroke="var(--neon-cyan)" strokeWidth="2.5" />
-            <path d="M 100 50 L 190 20 L 190 45 Z" fill="rgba(255,184,107,0.08)" />
-            <path d="M 100 50 L 190 32" fill="none" stroke="var(--neon-gold)" strokeWidth="1.5" strokeDasharray="3 3" />
+            <path d="M 10 60 L 100 50 L 190 30" fill="none" stroke="var(--color-emerald)" strokeWidth="2.5" />
+            <path d="M 100 50 L 190 20 L 190 45 Z" fill="var(--color-sand-soft)" />
+            <path d="M 100 50 L 190 32" fill="none" stroke="var(--color-sand)" strokeWidth="1.5" strokeDasharray="3 3" />
           </svg>
         </div>
       </div>
@@ -208,13 +208,13 @@ export default function VisualizationZone() {
               <div 
                 key={i} 
                 style={{ 
-                  background: 'var(--neon-cyan)', 
+                  background: 'var(--color-emerald)',
                   opacity: opacity,
                   fontSize: '0.6rem',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#ffffff',
+                  color: 'var(--color-card)',
                   fontWeight: 'bold',
                   fontFamily: 'var(--font-mono)',
                   borderRadius: '2px'
@@ -232,8 +232,8 @@ export default function VisualizationZone() {
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 14 // COHORT CURVES</span>
         <div style={{ flex: 1, height: '110px', marginTop: '12px' }}>
           <svg viewBox="0 0 200 80" style={{ width: '100%', height: '100%', overflow: 'visible' }}>
-            <path d="M 10 20 Q 80 50 190 60" fill="none" stroke="var(--neon-cyan)" strokeWidth="2.5" style={{ filter: 'drop-shadow(0 0 3px var(--neon-cyan-glow))' }} />
-            <path d="M 10 20 Q 80 65 190 75" fill="none" stroke="var(--neon-gold)" strokeWidth="1.5" />
+            <path d="M 10 20 Q 80 50 190 60" fill="none" stroke="var(--color-emerald)" strokeWidth="2.5" style={{ filter: 'drop-shadow(0 0 3px var(--color-emerald-soft))' }} />
+            <path d="M 10 20 Q 80 65 190 75" fill="none" stroke="var(--color-sand)" strokeWidth="1.5" />
           </svg>
         </div>
       </div>
@@ -243,8 +243,8 @@ export default function VisualizationZone() {
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 15 // SEASONAL DENSITY</span>
         <div style={{ flex: 1, height: '110px', marginTop: '12px' }}>
           <svg viewBox="0 0 200 80" style={{ width: '100%', height: '100%' }}>
-            <path d="M 10 40 Q 40 10 70 40 T 130 40 T 190 40" fill="none" stroke="var(--neon-cyan)" strokeWidth="2" />
-            <path d="M 10 50 Q 40 30 70 50 T 130 50 T 190 50" fill="none" stroke="rgba(0,0,0,0.05)" strokeWidth="1" />
+            <path d="M 10 40 Q 40 10 70 40 T 130 40 T 190 40" fill="none" stroke="var(--color-emerald)" strokeWidth="2" />
+            <path d="M 10 50 Q 40 30 70 50 T 130 50 T 190 50" fill="none" stroke="var(--color-graphite-soft)" strokeWidth="1" />
           </svg>
         </div>
       </div>
@@ -254,8 +254,8 @@ export default function VisualizationZone() {
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 16 // TIME SERIES GRID</span>
         <div style={{ flex: 1, height: '110px', marginTop: '12px' }}>
           <svg viewBox="0 0 200 80" style={{ width: '100%', height: '100%' }}>
-            <line x1="30" y1="10" x2="30" y2="70" stroke="rgba(0,0,0,0.05)" />
-            <path d="M 30 50 L 60 42 L 90 58 L 120 38 L 150 48 L 180 20" fill="none" stroke="var(--neon-cyan)" strokeWidth="1.5" />
+            <line x1="30" y1="10" x2="30" y2="70" stroke="var(--color-graphite-soft)" />
+            <path d="M 30 50 L 60 42 L 90 58 L 120 38 L 150 48 L 180 20" fill="none" stroke="var(--color-emerald)" strokeWidth="1.5" />
           </svg>
         </div>
       </div>
@@ -265,8 +265,8 @@ export default function VisualizationZone() {
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 17 // TELEMETRY RING</span>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '110px', marginTop: '12px' }}>
           <svg viewBox="0 0 40 40" style={{ width: '80px', height: '80px' }}>
-            <circle cx="20" cy="20" r="16" fill="none" stroke="rgba(91,127,255,0.05)" strokeWidth="4" />
-            <circle cx="20" cy="20" r="16" fill="none" stroke="var(--neon-cyan)" strokeWidth="4" strokeDasharray="68 100" strokeLinecap="round" />
+            <circle cx="20" cy="20" r="16" fill="none" stroke="var(--color-emerald-soft)" strokeWidth="4" />
+            <circle cx="20" cy="20" r="16" fill="none" stroke="var(--color-emerald)" strokeWidth="4" strokeDasharray="68 100" strokeLinecap="round" />
             <text x="20" y="23.5" textAnchor="middle" fill="var(--text-primary)" fontSize="8.5" fontWeight="bold" fontFamily="var(--font-mono)">68%</text>
           </svg>
         </div>
@@ -276,8 +276,8 @@ export default function VisualizationZone() {
       <div className="glass-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column' }}>
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 18 // NARRATOR DECISIONS</span>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px', justifyContent: 'center', marginTop: '12px' }}>
-          <div style={{ fontSize: '0.72rem', borderLeft: '3px solid var(--neon-gold)', paddingLeft: '8px' }}>
-            <div style={{ fontWeight: 'bold', color: '#b45309' }}>INVENTORY WARNING</div>
+          <div style={{ fontSize: '0.72rem', borderLeft: '3px solid var(--color-sand)', paddingLeft: '8px' }}>
+            <div style={{ fontWeight: 'bold', color: 'var(--color-graphite)' }}>INVENTORY WARNING</div>
             <span style={{ color: 'var(--text-secondary)' }}>Stock level APAC low. Increase safety thresholds.</span>
           </div>
         </div>
@@ -292,9 +292,9 @@ export default function VisualizationZone() {
       <div className="glass-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column' }}>
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 19 // DATA PROFILE METRICS</span>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.75rem', marginTop: '12px', fontFamily: 'var(--font-mono)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>TOTAL CELLS:</span> <span style={{ color: 'var(--neon-cyan)', fontWeight: 'bold' }}>4.8M</span></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>TOTAL CELLS:</span> <span style={{ color: 'var(--color-emerald)', fontWeight: 'bold' }}>4.8M</span></div>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>COL COLUMNS:</span> <span>18 Mapped</span></div>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>SPARSE RATIO:</span> <span style={{ color: 'var(--neon-gold)', fontWeight: 'bold' }}>0.14%</span></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>SPARSE RATIO:</span> <span style={{ color: 'var(--color-emerald)', fontWeight: 'bold' }}>0.14%</span></div>
         </div>
       </div>
 
@@ -304,7 +304,7 @@ export default function VisualizationZone() {
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '0.65rem', fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)', marginTop: '12px' }}>
           <div>[14:02:18] Imputed 28 empty rows.</div>
           <div>[14:02:19] Re-indexed timezone datetime.</div>
-          <div style={{ color: '#047857', fontWeight: 'bold' }}>[14:02:20] Safe output compiled.</div>
+          <div style={{ color: 'var(--color-emerald)', fontWeight: 'bold' }}>[14:02:20] Safe output compiled.</div>
         </div>
       </div>
 
@@ -312,7 +312,7 @@ export default function VisualizationZone() {
       <div className="glass-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column' }}>
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 21 // CLUSTER INTEGRITY</span>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', height: '110px', marginTop: '12px' }}>
-          <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: 'var(--neon-emerald)', animation: 'pulse-ring 2s infinite' }} />
+          <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: 'var(--color-emerald)', animation: 'pulse-ring 2s infinite' }} />
           <div>
             <div style={{ fontSize: '0.8rem', fontWeight: 'bold' }}>SQL Cluster</div>
             <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Replica synchronization: 100.0%</span>
@@ -324,7 +324,7 @@ export default function VisualizationZone() {
       <div className="glass-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column' }}>
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 22 // SCHEMA RATING</span>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', marginTop: '12px' }}>
-          <div style={{ fontSize: '2rem', fontWeight: 'bold', fontFamily: 'var(--font-mono)', color: 'var(--neon-cyan)' }}>98.4%</div>
+          <div style={{ fontSize: '2rem', fontWeight: 'bold', fontFamily: 'var(--font-mono)', color: 'var(--color-emerald)' }}>98.4%</div>
           <span style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>HEALTH INDEX RATING</span>
         </div>
       </div>
@@ -333,8 +333,8 @@ export default function VisualizationZone() {
       <div className="glass-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column' }}>
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 23 // ANOMALY DETECTOR</span>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', marginTop: '12px' }}>
-          <div style={{ fontSize: '0.78rem', color: '#dc2626', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 'bold' }}>
-            <span style={{ width: '6px', height: '6px', background: '#dc2626', borderRadius: '50%' }} />
+          <div style={{ fontSize: '0.78rem', color: 'var(--color-error)', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 'bold' }}>
+            <span style={{ width: '6px', height: '6px', background: 'var(--color-error)', borderRadius: '50%' }} />
             <span>3 anomalies quarantined</span>
           </div>
           <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>Isolation forest confidence: 99.8%</span>
@@ -345,9 +345,9 @@ export default function VisualizationZone() {
       <div className="glass-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column' }}>
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 24 // CONNECTION SYNC</span>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.72rem', marginTop: '12px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>AWS S3:</span> <span style={{ color: 'var(--neon-emerald)', fontWeight: 'bold' }}>Connected</span></div>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Azure Blob:</span> <span style={{ color: 'var(--neon-emerald)', fontWeight: 'bold' }}>Connected</span></div>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Postgres:</span> <span style={{ color: 'var(--neon-emerald)', fontWeight: 'bold' }}>Active</span></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>AWS S3:</span> <span style={{ color: 'var(--color-emerald)', fontWeight: 'bold' }}>Connected</span></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Azure Blob:</span> <span style={{ color: 'var(--color-emerald)', fontWeight: 'bold' }}>Connected</span></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Postgres:</span> <span style={{ color: 'var(--color-emerald)', fontWeight: 'bold' }}>Active</span></div>
         </div>
       </div>
     </div>
@@ -362,7 +362,7 @@ export default function VisualizationZone() {
         <div style={{ flex: 1, height: '110px', marginTop: '12px' }}>
           <svg viewBox="0 0 200 80" style={{ width: '100%', height: '100%' }}>
             {[40, 50, 48, 62, 70, 68, 55].map((val, idx) => (
-              <rect key={idx} x={30 + idx * 22} y={80 - val} width="14" height={val} fill="var(--neon-cyan)" opacity="0.85" rx="1.5" />
+              <rect key={idx} x={30 + idx * 22} y={80 - val} width="14" height={val} fill="var(--color-emerald)" opacity="0.85" rx="1.5" />
             ))}
           </svg>
         </div>
@@ -373,7 +373,7 @@ export default function VisualizationZone() {
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 26 // API CALL RATIO</span>
         <div style={{ flex: 1, height: '110px', marginTop: '12px' }}>
           <svg viewBox="0 0 200 80" style={{ width: '100%', height: '100%' }}>
-            <path d="M 10 50 Q 50 30 100 55 T 190 20" fill="none" stroke="var(--neon-gold)" strokeWidth="1.5" />
+            <path d="M 10 50 Q 50 30 100 55 T 190 20" fill="none" stroke="var(--color-sand)" strokeWidth="1.5" />
           </svg>
         </div>
       </div>
@@ -382,7 +382,7 @@ export default function VisualizationZone() {
       <div className="glass-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column' }}>
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 27 // INGESTION TICKER</span>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', marginTop: '12px' }}>
-          <div style={{ fontSize: '1.5rem', fontWeight: 'bold', fontFamily: 'var(--font-mono)', color: 'var(--neon-cyan)' }}>948,210</div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 'bold', fontFamily: 'var(--font-mono)', color: 'var(--color-emerald)' }}>948,210</div>
           <span style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>TOTAL INGESTED RECORDS</span>
         </div>
       </div>
@@ -391,7 +391,7 @@ export default function VisualizationZone() {
       <div className="glass-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column' }}>
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 28 // NETWORK LATENCY</span>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', marginTop: '12px' }}>
-          <div style={{ fontSize: '1.6rem', fontWeight: 'bold', fontFamily: 'var(--font-mono)', color: 'var(--neon-cyan)' }}>14ms</div>
+          <div style={{ fontSize: '1.6rem', fontWeight: 'bold', fontFamily: 'var(--font-mono)', color: 'var(--color-emerald)' }}>14ms</div>
           <span style={{ fontSize: '0.65rem', color: 'var(--text-secondary)' }}>API GATEWAY SYNCHRONIZER</span>
         </div>
       </div>
@@ -404,8 +404,8 @@ export default function VisualizationZone() {
             <span>RAM Usage</span>
             <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 'bold' }}>6.8 GB / 16 GB</span>
           </div>
-          <div style={{ width: '100%', height: '6px', background: 'rgba(91,127,255,0.05)', borderRadius: '3px', overflow: 'hidden' }}>
-            <div style={{ height: '100%', width: '42.5%', background: 'var(--neon-cyan)', borderRadius: '3px' }} />
+          <div style={{ width: '100%', height: '6px', background: 'var(--color-emerald-soft)', borderRadius: '3px', overflow: 'hidden' }}>
+            <div style={{ height: '100%', width: '42.5%', background: 'var(--color-emerald)', borderRadius: '3px' }} />
           </div>
         </div>
       </div>
@@ -414,7 +414,7 @@ export default function VisualizationZone() {
       <div className="glass-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column' }}>
         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 'bold' }}>WIDGET 30 // AUTOPILOT AGENT</span>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '3px', fontSize: '0.72rem', marginTop: '12px' }}>
-          <div>STATUS: <span style={{ color: 'var(--neon-cyan)', fontWeight: 'bold' }}>LISTENING</span></div>
+          <div>STATUS: <span style={{ color: 'var(--color-emerald)', fontWeight: 'bold' }}>LISTENING</span></div>
           <div>QUEUE TARGET: <span>None</span></div>
           <div style={{ color: 'var(--text-muted)' }}>Drift models locked.</div>
         </div>
@@ -440,11 +440,11 @@ export default function VisualizationZone() {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Layers size={16} className="glow-cyan" />
+          <Layers size={16} className="tone-emerald" />
           <span style={{ fontWeight: 'bold', fontSize: '0.88rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Visual Ticker Matrix (30 Widgets)</span>
         </div>
 
-        <div style={{ display: 'flex', gap: '4px', background: 'rgba(91,127,255,0.03)', padding: '3px', borderRadius: '8px', border: '1px solid rgba(91,127,255,0.05)' }}>
+        <div style={{ display: 'flex', gap: '4px', background: 'var(--color-emerald-soft)', padding: '3px', borderRadius: '8px', border: '1px solid var(--color-border)' }}>
           {[
             { id: 'sales', label: 'Sales & Performance (1-6)' },
             { id: 'spatial', label: 'Spatial & Structure (7-12)' },
@@ -460,8 +460,8 @@ export default function VisualizationZone() {
                 fontSize: '0.72rem',
                 borderRadius: '6px',
                 border: 'none',
-                background: activeSheet === sheet.id ? 'var(--neon-cyan)' : 'transparent',
-                color: activeSheet === sheet.id ? '#ffffff' : 'var(--text-secondary)',
+                background: activeSheet === sheet.id ? 'var(--color-emerald)' : 'transparent',
+                color: activeSheet === sheet.id ? 'var(--color-card)' : 'var(--text-secondary)',
                 fontWeight: 'bold',
                 cursor: 'pointer',
                 transition: 'all 0.2s ease'
@@ -481,7 +481,7 @@ export default function VisualizationZone() {
             left: hoveredData.x,
             top: hoveredData.y,
             background: 'rgba(255, 255, 255, 0.95)',
-            border: '1px solid var(--neon-cyan)',
+            border: '1px solid var(--color-emerald)',
             padding: '8px 12px',
             borderRadius: '8px',
             color: 'var(--text-primary)',
@@ -492,7 +492,7 @@ export default function VisualizationZone() {
             backdropFilter: 'blur(8px)'
           }}
         >
-          <div style={{ fontWeight: 'bold', color: 'var(--neon-cyan)', marginBottom: '2px' }}>{hoveredData.label}</div>
+          <div style={{ fontWeight: 'bold', color: 'var(--color-emerald)', marginBottom: '2px' }}>{hoveredData.label}</div>
           <div style={{ fontFamily: 'var(--font-mono)' }}>{hoveredData.value}</div>
         </div>
       )}

@@ -57,9 +57,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // Core parameters
     let angle = 0;
     let blips = [
-        { x: 120, y: 150, ip: '192.168.1.12', intensity: 0.8, color: '#10b981' },
-        { x: 260, y: 110, ip: '192.168.1.48', intensity: 0.6, color: '#10b981' },
-        { x: 180, y: 280, ip: '192.168.1.92', intensity: 0.5, color: '#f59e0b' }
+        { x: 120, y: 150, ip: '192.168.1.12', intensity: 0.8, color: '#28765B' },
+        { x: 260, y: 110, ip: '192.168.1.48', intensity: 0.6, color: '#28765B' },
+        { x: 180, y: 280, ip: '192.168.1.92', intensity: 0.5, color: '#D8BFA0' }
     ];
 
     let threatBlip = null;
@@ -73,7 +73,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ctx.clearRect(0, 0, radarCanvas.width, radarCanvas.height);
 
         // Draw grid concentric circles
-        ctx.strokeStyle = isThreatActive ? 'rgba(239, 68, 68, 0.15)' : 'rgba(139, 92, 246, 0.1)';
+        ctx.strokeStyle = isThreatActive ? 'rgba(185, 76, 69, 0.15)' : 'rgba(40, 118, 91, 0.1)';
         ctx.lineWidth = 1;
         for (let r = 40; r <= maxRadius; r += 40) {
             ctx.beginPath();
@@ -87,8 +87,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ctx.moveTo(cx, 10); ctx.lineTo(cx, radarCanvas.height - 10);
         ctx.stroke();
 
-        // Draw sweeping laser line (Electric Violet)
-        ctx.strokeStyle = isThreatActive ? 'rgba(239, 68, 68, 0.4)' : 'rgba(139, 92, 246, 0.4)';
+        ctx.strokeStyle = isThreatActive ? 'rgba(185, 76, 69, 0.4)' : 'rgba(40, 118, 91, 0.4)';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.moveTo(cx, cy);
@@ -100,7 +99,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Conical shadow sweep
         const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, maxRadius);
         grad.addColorStop(0, 'rgba(0,0,0,0)');
-        grad.addColorStop(1, isThreatActive ? 'rgba(239, 68, 68, 0.05)' : 'rgba(139, 92, 246, 0.05)');
+        grad.addColorStop(1, isThreatActive ? 'rgba(185, 76, 69, 0.05)' : 'rgba(40, 118, 91, 0.05)');
         ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.arc(cx, cy, maxRadius, angle - 0.4, angle);
@@ -122,15 +121,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Draw threat blip if active
         if (isThreatActive && threatBlip) {
-            ctx.fillStyle = '#ef4444';
-            ctx.shadowColor = '#ef4444';
+            ctx.fillStyle = '#B94C45';
+            ctx.shadowColor = '#B94C45';
             ctx.shadowBlur = 8;
             ctx.beginPath();
             ctx.arc(threatBlip.x, threatBlip.y, 6, 0, Math.PI * 2);
             ctx.fill();
             ctx.shadowBlur = 0; // reset
 
-            ctx.fillStyle = '#ef4444';
+            ctx.fillStyle = '#B94C45';
             ctx.font = 'bold 8px "Orbitron"';
             ctx.fillText("MALICIOUS PAYLOAD", threatBlip.x + 10, threatBlip.y + 3);
         }

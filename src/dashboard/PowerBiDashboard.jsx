@@ -23,13 +23,11 @@ export const getDynamicCategories = () => [];
 export const getDynamicQa = () => [];
 
 const C = {
-  blue: '#315EBD',
-  cyan: '#315EBD',
-  purple: '#7665D8',
-  green: '#218565',
-  orange: '#A96812',
-  red: '#B9384E',
-  muted: '#718096',
+  emerald: '#28765B',
+  sage: '#B7C99A',
+  sand: '#D8BFA0',
+  error: '#B94C45',
+  secondary: '#74776F',
 };
 
 const runBusinessModel = async () => {
@@ -58,8 +56,8 @@ const styles = {
     color: 'var(--text-primary)',
   },
   card: {
-    background: 'var(--card-bg, var(--bg-card, rgba(255,255,255,0.035)))',
-    border: '1px solid var(--border-glow, rgba(148,163,184,0.15))',
+    background: 'var(--color-card)',
+    border: '1px solid var(--color-border)',
     borderRadius: 16,
     padding: 18,
     minWidth: 0,
@@ -84,15 +82,15 @@ const styles = {
     cursor: 'pointer',
     fontWeight: 700,
     fontSize: 12,
-    border: '1px solid var(--border-glow, rgba(148,163,184,.2))',
+    border: '1px solid var(--color-border)',
   },
   input: {
     width: '100%',
     minWidth: 0,
     padding: '10px 11px',
     borderRadius: 9,
-    border: '1px solid var(--border-glow, rgba(148,163,184,.2))',
-    background: 'var(--bg-dark, rgba(0,0,0,.15))',
+    border: '1px solid var(--color-border)',
+    background: 'var(--color-champagne)',
     color: 'var(--text-primary)',
     fontSize: 12,
     outline: 'none',
@@ -126,8 +124,8 @@ function SectionTitle({ title, subtitle, icon: Icon }) {
       {Icon && (
         <div style={{
           width: 38, height: 38, borderRadius: 11,
-          background: 'rgba(49,94,189,.1)',
-          color: C.blue, display: 'grid', placeItems: 'center'
+          background: 'var(--color-emerald-soft)',
+          color: C.emerald, display: 'grid', placeItems: 'center'
         }}>
           <Icon size={19} />
         </div>
@@ -154,7 +152,7 @@ function EmptyState({ title, description }) {
   );
 }
 
-function BarList({ items, color = C.blue, valueKey = 'total' }) {
+function BarList({ items, color = C.emerald, valueKey = 'total' }) {
   if (!items.length) {
     return <EmptyState title="No grouped data available" description="This visualization needs a categorical field and numeric measure." />;
   }
@@ -179,7 +177,7 @@ function BarList({ items, color = C.blue, valueKey = 'total' }) {
               </strong>
             </div>
             <div style={{
-              height: 8, background: 'var(--accent-soft, rgba(148,163,184,.12))',
+              height: 8, background: 'var(--color-emerald-soft)',
               borderRadius: 20, overflow: 'hidden'
             }}>
               <motion.div
@@ -197,7 +195,7 @@ function BarList({ items, color = C.blue, valueKey = 'total' }) {
 }
 
 function KpiCard({ item, index }) {
-  const colors = [C.blue, C.cyan, C.purple, C.green, C.orange];
+  const colors = [C.emerald, C.emerald, C.sage, C.emerald, C.sand];
   const color = item.color || colors[index % colors.length];
 
   return (
@@ -421,7 +419,7 @@ export default function PowerBiDashboard({
           label: 'Other / Missing',
           value: `${remaining.toFixed(1)}%`,
           pct: remaining,
-          color: '#64748b'
+          color: 'var(--color-secondary)'
         }]
       : top;
   }, [cats]);
@@ -435,33 +433,33 @@ export default function PowerBiDashboard({
       }
     };
 
-    add('rows', 'Total Records', formatNumber(profile.rows), C.cyan, 'Uploaded rows');
-    add('columns', 'Data Fields', formatNumber(profile.columns_count), C.purple, 'Detected columns');
+    add('rows', 'Total Records', formatNumber(profile.rows), C.emerald, 'Uploaded rows');
+    add('columns', 'Data Fields', formatNumber(profile.columns_count), C.sage, 'Detected columns');
 
     const mainLabel = revenueColumn
       ? 'Total Revenue'
       : primaryColumn ? `Total ${primaryColumn}` : '';
 
     if (mainLabel) {
-      add('primary', mainLabel, formatNumber(real.primaryTotal), C.blue, primaryColumn);
+      add('primary', mainLabel, formatNumber(real.primaryTotal), C.emerald, primaryColumn);
     }
 
-    add('profit', 'Total Profit', formatNumber(real.totalProfit), C.green,
+    add('profit', 'Total Profit', formatNumber(real.totalProfit), C.emerald,
       profile.businessMetrics?.profit_column);
-    add('orders', 'Total Orders', formatNumber(real.totalOrders), C.orange,
+    add('orders', 'Total Orders', formatNumber(real.totalOrders), C.sand,
       profile.businessMetrics?.order_column);
-    add('units', 'Units Sold', formatNumber(real.unitsSold), C.cyan,
+    add('units', 'Units Sold', formatNumber(real.unitsSold), C.emerald,
       profile.businessMetrics?.quantity_column);
-    add('aov', 'Average Order Value', formatNumber(real.avgOrderValue), C.purple,
+    add('aov', 'Average Order Value', formatNumber(real.avgOrderValue), C.sage,
       'Revenue / distinct orders');
     add('margin', 'Profit Margin',
       real.profitMargin == null ? undefined : `${real.profitMargin}%`,
-      C.green, 'Profit divided by revenue');
+      C.emerald, 'Profit divided by revenue');
     add('customers', 'Unique Customers', formatNumber(real.totalCustomers),
-      C.cyan, profile.businessMetrics?.customer_column);
+      C.emerald, profile.businessMetrics?.customer_column);
     add('change', 'Monthly Change',
       real.periodChange == null ? undefined : `${real.periodChange}%`,
-      C.orange, 'Latest observed period comparison');
+      C.sand, 'Latest observed period comparison');
 
     return metrics;
   }, [profile, revenueColumn, primaryColumn]);
@@ -701,13 +699,13 @@ export default function PowerBiDashboard({
           transition:all .2s ease;
         }
         .dl-nav-item:hover {
-          background:var(--accent-soft,rgba(99,102,241,.1));
+          background:var(--color-emerald-soft);
           color:var(--text-primary);
         }
         .dl-nav-item.active {
-          color:#fff;
+          color:var(--color-card);
           background:var(--primary);
-          box-shadow:0 3px 10px rgba(49,94,189,.16);
+          box-shadow:0 3px 10px var(--color-emerald-soft);
         }
         .dl-table {
           width:100%;
@@ -718,7 +716,7 @@ export default function PowerBiDashboard({
         .dl-table th,.dl-table td {
           padding:10px;
           text-align:left;
-          border-bottom:1px solid var(--border-glow,rgba(148,163,184,.15));
+          border-bottom:1px solid var(--color-border);
         }
         .dl-table th { color:var(--text-secondary); }
         .dl-table-wrap { width:100%; overflow:auto; }
@@ -727,7 +725,7 @@ export default function PowerBiDashboard({
           align-items:center;
           padding:5px 9px;
           border-radius:7px;
-          background:var(--accent-soft,rgba(99,102,241,.1));
+          background:var(--color-emerald-soft);
           font-size:11px;
           color:var(--text-secondary);
         }
@@ -782,14 +780,14 @@ export default function PowerBiDashboard({
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <div style={{
             width: 44, height: 44, borderRadius: 13,
-            background: 'linear-gradient(135deg,rgba(99,102,241,.2),rgba(6,182,212,.12))',
-            display: 'grid', placeItems: 'center', color: C.cyan
+            background: 'var(--color-sage-soft)',
+            display: 'grid', placeItems: 'center', color: C.emerald
           }}>
             <Database size={22} />
           </div>
           <div>
             <div style={{
-              fontSize: 10, fontWeight: 800, color: C.cyan,
+              fontSize: 10, fontWeight: 800, color: C.emerald,
               letterSpacing: '.12em'
             }}>
               DATALENSAI · ANALYTICS WORKSPACE
@@ -814,14 +812,14 @@ export default function PowerBiDashboard({
               <button
                 type="button"
                 onClick={exportReport}
-                style={{ ...styles.button, background: 'var(--accent-soft,rgba(99,102,241,.1))', color: 'var(--text-primary)' }}
+                style={{ ...styles.button, background: 'var(--color-emerald-soft)', color: 'var(--text-primary)' }}
               >
                 <Download size={14} /> Export JSON
               </button>
               <button
                 type="button"
                 onClick={exportReportPdf}
-                style={{ ...styles.button, background: 'var(--accent-soft,rgba(99,102,241,.1))', color: 'var(--text-primary)' }}
+                style={{ ...styles.button, background: 'var(--color-emerald-soft)', color: 'var(--text-primary)' }}
               >
                 <FileText size={14} /> Export PDF
               </button>
@@ -831,7 +829,7 @@ export default function PowerBiDashboard({
                   setSavedReportTitle(`${profile.name || 'Dataset'} report`);
                   setShowSaveReport(true);
                 }}
-                style={{ ...styles.button, background: 'var(--accent-soft,rgba(99,102,241,.1))', color: 'var(--text-primary)' }}
+                style={{ ...styles.button, background: 'var(--color-emerald-soft)', color: 'var(--text-primary)' }}
               >
                 Save report
               </button>
@@ -855,7 +853,7 @@ export default function PowerBiDashboard({
           </button>
         </div>
       </div>
-      {exportError && <p role="alert" style={{ color: C.red }}>{exportError}</p>}
+      {exportError && <p role="alert" style={{ color: C.error }}>{exportError}</p>}
 
       {/* Dataset schema */}
       <div style={{
@@ -873,7 +871,7 @@ export default function PowerBiDashboard({
         {columns.map((column, index) => (
           <span key={`${column.name}-${index}`} className="dl-pill">
             {column.name}
-            <span style={{ color: C.cyan, marginLeft: 6, fontWeight: 800 }}>
+            <span style={{ color: C.emerald, marginLeft: 6, fontWeight: 800 }}>
               {column.type}
             </span>
           </span>
@@ -919,18 +917,18 @@ export default function PowerBiDashboard({
               type="button"
               disabled={automlLoading || (automlTask !== 'clustering' && !automlTarget)}
               onClick={runBusinessModel}
-              style={{ ...styles.button, background: 'var(--accent)', color: '#fff' }}
+              style={{ ...styles.button, background: 'var(--accent)', color: 'var(--color-card)' }}
             >
               {automlLoading ? 'Training…' : 'Train model'}
             </button>
           </div>
-          {automlError && <p role="alert" style={{ color: C.red, marginTop: 12 }}>{automlError}</p>}
+          {automlError && <p role="alert" style={{ color: C.error, marginTop: 12 }}>{automlError}</p>}
           {automlResult && (
             <pre style={{
               marginTop: 14,
               padding: 12,
               borderRadius: 9,
-              background: 'var(--surface-warm, #f6f5f2)',
+              background: 'var(--color-champagne)',
               overflowX: 'auto',
               fontSize: 12,
             }}>
@@ -947,7 +945,7 @@ export default function PowerBiDashboard({
           alignItems: 'center', gap: 10, flexWrap: 'wrap'
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-            <Filter size={17} color={C.cyan} />
+            <Filter size={17} color={C.emerald} />
             <strong style={{ fontSize: 13 }}>Dataset Filters</strong>
             <span className="dl-pill">
               {Object.keys(activeFilters).length} active
@@ -1022,7 +1020,7 @@ export default function PowerBiDashboard({
               onClick={() => applyFilters()}
               disabled={filterLoading}
               style={{
-                ...styles.button, background: C.blue, color: '#fff',
+                ...styles.button, background: C.emerald, color: 'var(--color-card)',
                 border: 0, opacity: filterLoading ? .6 : 1
               }}
             >
@@ -1044,7 +1042,7 @@ export default function PowerBiDashboard({
           </div>
         )}
         {filterError && (
-          <p role="alert" style={{ color: C.red, fontSize: 12, marginTop: 10 }}>
+          <p role="alert" style={{ color: C.error, fontSize: 12, marginTop: 10 }}>
             {filterError}
           </p>
         )}
@@ -1100,10 +1098,10 @@ export default function PowerBiDashboard({
           </div>
 
           <div style={{
-            borderTop: '1px solid var(--border-glow,rgba(148,163,184,.15))',
+            borderTop: '1px solid var(--color-border)',
             marginTop: 15, padding: '12px 7px 3px'
           }}>
-            <div style={{ fontSize: 10, color: C.green, fontWeight: 800 }}>
+            <div style={{ fontSize: 10, color: C.emerald, fontWeight: 800 }}>
               <CheckCircle2 size={12} style={{ verticalAlign: 'middle', marginRight: 5 }} />
               DATA PROFILE LOADED
             </div>
@@ -1121,7 +1119,7 @@ export default function PowerBiDashboard({
             <div>
               <div style={{
                 fontSize: 10, fontWeight: 800,
-                color: C.cyan, letterSpacing: '.12em'
+                color: C.emerald, letterSpacing: '.12em'
               }}>
                 REPORT / {String(activePage).padStart(2, '0')}
               </div>
@@ -1210,7 +1208,7 @@ export default function PowerBiDashboard({
                                   {[15, 35, 55].map((y) => (
                                     <line key={y} x1="5" y1={y} x2="195" y2={y} stroke="var(--border-glow)" strokeDasharray="3 3" />
                                   ))}
-                                  <polyline points={points} fill="none" stroke={C.cyan} strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round" />
+                                  <polyline points={points} fill="none" stroke={C.emerald} strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round" />
                                 </>
                               );
                             })()}
@@ -1272,8 +1270,8 @@ export default function PowerBiDashboard({
                 <>
                   {!profile.hasSales && (
                     <div style={{
-                      ...styles.card, borderColor: `${C.orange}55`,
-                      color: C.orange, fontSize: 12
+                      ...styles.card, borderColor: `${C.sand}55`,
+                      color: C.sand, fontSize: 12
                     }}>
                       <CircleAlert size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />
                       No sales-specific business measures were detected. General category analysis may still be available.
@@ -1286,11 +1284,11 @@ export default function PowerBiDashboard({
                       <BarList items={cats.slice(0, 8).map((item) => ({
                         ...item,
                         total: Number(item.pct ?? parseFloat(item.value)) || 0
-                      }))} valueKey="total" color={C.blue} />
+                      }))} valueKey="total" color={C.emerald} />
                     </div>
                     <div style={styles.card}>
                       <SectionTitle icon={TrendingUp} title="Top Grouped Measures" subtitle={primaryColumn || 'Primary numeric field'} />
-                      <BarList items={primaryGroups.slice(0, 8)} color={C.cyan} />
+                      <BarList items={primaryGroups.slice(0, 8)} color={C.emerald} />
                     </div>
                   </div>
 
@@ -1320,7 +1318,7 @@ export default function PowerBiDashboard({
                                   animate={{ height: `${pct / max * 100}%` }}
                                   style={{
                                     width: '100%',
-                                    background: item.color || C.blue,
+                                    background: item.color || C.emerald,
                                     borderRadius: 6
                                   }}
                                 />
@@ -1351,8 +1349,8 @@ export default function PowerBiDashboard({
                           onClick={() => setShareChartType(type)}
                           style={{
                             ...styles.button,
-                            background: shareChartType === type ? C.blue : 'transparent',
-                            color: shareChartType === type ? '#fff' : 'var(--text-primary)',
+                            background: shareChartType === type ? C.emerald : 'transparent',
+                            color: shareChartType === type ? 'var(--color-card)' : 'var(--text-primary)',
                             border: 0
                           }}
                         >
@@ -1376,7 +1374,7 @@ export default function PowerBiDashboard({
                                     key={index}
                                     cx="18" cy="18" r="15.9"
                                     fill="none"
-                                    stroke={item.color || C.blue}
+                                    stroke={item.color || C.emerald}
                                     strokeWidth={shareChartType === 'pie' ? 31.8 : 5}
                                     strokeDasharray={`${pct} ${100 - pct}`}
                                     strokeDashoffset={-offset}
@@ -1403,7 +1401,7 @@ export default function PowerBiDashboard({
                             }}>
                               <span style={{
                                 width: 10, height: 10, borderRadius: 3,
-                                background: item.color || C.blue
+                                background: item.color || C.emerald
                               }} />
                               <span style={{ flex: 1 }}>{item.label}</span>
                               <strong>{item.value}</strong>
@@ -1432,7 +1430,7 @@ export default function PowerBiDashboard({
                                   <div style={{
                                     width: '100%',
                                     height: `${Number(bin.count) / max * 100}%`,
-                                    background: C.cyan,
+                                    background: C.emerald,
                                     borderRadius: '4px 4px 0 0'
                                   }} />
                                 </div>
@@ -1456,7 +1454,7 @@ export default function PowerBiDashboard({
                                   key={index}
                                   cx={10 + (Number(point.x) - minX) / (maxX - minX || 1) * 200}
                                   cy={105 - (Number(point.y) - minY) / (maxY - minY || 1) * 90}
-                                  r="2.5" fill={C.purple} fillOpacity=".75"
+                                  r="2.5" fill={C.sage} fillOpacity=".75"
                                 >
                                   <title>{`${point.x}, ${point.y}`}</title>
                                 </circle>
@@ -1475,7 +1473,7 @@ export default function PowerBiDashboard({
                 <>
                   {!profile.hasCustomers && (
                     <div style={{
-                      ...styles.card, color: C.orange, fontSize: 12
+                      ...styles.card, color: C.sand, fontSize: 12
                     }}>
                       <CircleAlert size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />
                       No customer identifier was detected. Customer-specific analysis is limited.
@@ -1485,7 +1483,7 @@ export default function PowerBiDashboard({
                   <div className="dl-grid-two">
                     <div style={styles.card}>
                       <SectionTitle icon={UserCheck} title="Customer Coverage" subtitle="Unique customer identifiers" />
-                      <div style={{ fontSize: 32, fontWeight: 850, color: C.cyan }}>
+                      <div style={{ fontSize: 32, fontWeight: 850, color: C.emerald }}>
                         {formatNumber(profile.businessMetrics?.unique_customers ?? profile.kpiData?.totalCustomers)}
                       </div>
                       <p style={styles.muted}>
@@ -1530,7 +1528,7 @@ export default function PowerBiDashboard({
                 <>
                   {!profile.hasGeographic && (
                     <div style={{
-                      ...styles.card, color: C.orange, fontSize: 12
+                      ...styles.card, color: C.sand, fontSize: 12
                     }}>
                       <CircleAlert size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />
                       No geographic field was detected in this dataset.
@@ -1556,7 +1554,7 @@ export default function PowerBiDashboard({
                       <SectionTitle icon={BarChart3} title="Regional Performance" subtitle="Top regional measures" />
                       <BarList
                         items={(regionalRevenueGroups.length ? regionalRevenueGroups : regionalGroups).slice(0, 8)}
-                        color={C.cyan}
+                        color={C.emerald}
                       />
                     </div>
                   </div>
@@ -1581,7 +1579,7 @@ export default function PowerBiDashboard({
                                 <tr key={item.label}>
                                   <td><strong>{item.label}</strong></td>
                                   <td>{formatNumber(revenue?.total)}</td>
-                                  <td style={{ color: Number(profit?.total) < 0 ? C.red : C.green }}>
+                                  <td style={{ color: Number(profit?.total) < 0 ? C.error : C.emerald }}>
                                     {formatNumber(profit?.total)}
                                   </td>
                                 </tr>
@@ -1618,7 +1616,7 @@ export default function PowerBiDashboard({
                                   return (
                                     <td key={column} style={{
                                       background: valid
-                                        ? `rgba(${value < 0 ? '139,92,246' : '6,182,212'},${.08 + Math.abs(value) * .35})`
+                                        ? `rgba(${value < 0 ? '216,191,160' : '40,118,91'},${.08 + Math.abs(value) * .35})`
                                         : 'transparent'
                                     }}>
                                       {valid ? value.toFixed(2) : '—'}
@@ -1665,7 +1663,7 @@ export default function PowerBiDashboard({
                               }}>
                                 <div style={{
                                   width: `${total / max * 100}%`,
-                                  background: C.cyan,
+                                  background: C.emerald,
                                   borderRadius: 20
                                 }} />
                               </div>
@@ -1741,8 +1739,8 @@ export default function PowerBiDashboard({
                           ...styles.button,
                           width: '100%',
                           padding: 12,
-                          background: C.blue,
-                          color: '#fff',
+                          background: C.emerald,
+                          color: 'var(--color-card)',
                           border: 0,
                           opacity: forecastLoading ? .6 : 1
                         }}
@@ -1752,7 +1750,7 @@ export default function PowerBiDashboard({
                       </button>
 
                       {forecastError && (
-                        <p role="alert" style={{ color: C.red, fontSize: 12 }}>
+                        <p role="alert" style={{ color: C.error, fontSize: 12 }}>
                           {forecastError}
                         </p>
                       )}
@@ -1777,18 +1775,18 @@ export default function PowerBiDashboard({
                               <line key={y} x1="5" y1={y} x2="195" y2={y} stroke="var(--border-glow)" strokeDasharray="3 3" />
                             ))}
                             {historyPoints && (
-                              <polyline points={historyPoints} fill="none" stroke={C.cyan} strokeWidth="2.5" />
+                              <polyline points={historyPoints} fill="none" stroke={C.emerald} strokeWidth="2.5" />
                             )}
                             {forecastPoints && (
-                              <polyline points={forecastPoints} fill="none" stroke={C.orange} strokeWidth="2.5" strokeDasharray="4 3" />
+                              <polyline points={forecastPoints} fill="none" stroke={C.sand} strokeWidth="2.5" strokeDasharray="4 3" />
                             )}
                           </svg>
                           <div style={{
                             display: 'flex', flexWrap: 'wrap',
                             gap: 12, fontSize: 11, marginBottom: 10
                           }}>
-                            <span style={{ color: C.cyan }}>● Historical</span>
-                            <span style={{ color: C.orange }}>● Forecast</span>
+                            <span style={{ color: C.emerald }}>● Historical</span>
+                            <span style={{ color: C.sand }}>● Forecast</span>
                           </div>
                           <div style={styles.muted}>
                             {forecastResult.target_column} · {forecastResult.frequency} · {forecastResult.method}
@@ -1850,7 +1848,7 @@ export default function PowerBiDashboard({
                     ].map(([label, value]) => (
                       <div key={label} style={{ ...styles.card, textAlign: 'center' }}>
                         <div style={styles.muted}>{label}</div>
-                        <div style={{ fontSize: 21, fontWeight: 850, color: C.cyan, marginTop: 7 }}>
+                        <div style={{ fontSize: 21, fontWeight: 850, color: C.emerald, marginTop: 7 }}>
                           {value}
                         </div>
                       </div>
@@ -1927,8 +1925,8 @@ export default function PowerBiDashboard({
                           <details
                             key={`${item.category}-${index}`}
                             style={{
-                              border: '1px solid var(--border-glow,rgba(148,163,184,.15))',
-                              borderLeft: `3px solid ${critical ? C.orange : C.cyan}`,
+                              border: '1px solid var(--color-border)',
+                              borderLeft: `3px solid ${critical ? C.sand : C.emerald}`,
                               borderRadius: 10,
                               padding: 13
                             }}
@@ -1950,7 +1948,7 @@ export default function PowerBiDashboard({
                             </p>
                             {item.action && (
                               <div style={{
-                                background: 'var(--accent-soft,rgba(99,102,241,.08))',
+                                background: 'var(--color-emerald-soft)',
                                 borderRadius: 8, padding: 11, fontSize: 12,
                                 lineHeight: 1.6
                               }}>
@@ -2012,7 +2010,7 @@ export default function PowerBiDashboard({
             <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
               DataLensAI · Automated Dataset Analytics
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: C.green }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: C.emerald }}>
               <CheckCircle2 size={13} /> Report workspace active
             </div>
           </div>
@@ -2026,7 +2024,7 @@ export default function PowerBiDashboard({
                 position: 'fixed',
                 inset: 0,
                 zIndex: 1100,
-                background: 'rgba(0,0,0,.62)',
+                background: 'rgba(36,42,39,.62)',
                 display: 'grid',
                 placeItems: 'center',
                 padding: 18,
@@ -2037,7 +2035,7 @@ export default function PowerBiDashboard({
                 width: 'min(640px, 100%)',
                 maxHeight: '85vh',
                 overflowY: 'auto',
-                background: 'var(--bg-card, #fff)',
+                background: 'var(--color-card)',
               }}>
                 <div style={{
                   display: 'flex',
@@ -2087,7 +2085,7 @@ export default function PowerBiDashboard({
                         type="button"
                         disabled={savedReportBusy || !savedReportTitle.trim()}
                         onClick={handleSaveReport}
-                        style={{ ...styles.button, background: 'var(--accent)', color: '#fff' }}
+                        style={{ ...styles.button, background: 'var(--accent)', color: 'var(--color-card)' }}
                       >
                         {savedReportBusy ? 'Saving…' : 'Save report'}
                       </button>
@@ -2108,7 +2106,7 @@ export default function PowerBiDashboard({
                             alignItems: 'center',
                             justifyContent: 'space-between',
                             gap: 10,
-                            border: '1px solid var(--border-glow, rgba(148,163,184,.2))',
+                            border: '1px solid var(--color-border)',
                             borderRadius: 10,
                             padding: 10,
                           }}
@@ -2138,7 +2136,7 @@ export default function PowerBiDashboard({
                             disabled={savedReportBusy}
                             onClick={() => handleDeleteSavedReport(report.id)}
                             aria-label={`Delete ${report.title}`}
-                            style={{ ...styles.button, background: 'transparent', color: C.red }}
+                            style={{ ...styles.button, background: 'transparent', color: C.error }}
                           >
                             Delete
                           </button>
@@ -2150,7 +2148,7 @@ export default function PowerBiDashboard({
                         marginTop: 14,
                         padding: 12,
                         borderRadius: 9,
-                        background: 'var(--accent-soft, rgba(99,102,241,.08))',
+                        background: 'var(--color-emerald-soft)',
                         maxHeight: 280,
                         overflow: 'auto',
                         whiteSpace: 'pre-wrap',
@@ -2163,7 +2161,7 @@ export default function PowerBiDashboard({
                   </>
                 )}
                 {savedReportsError && (
-                  <p role="alert" style={{ color: C.red, marginBottom: 0 }}>
+                  <p role="alert" style={{ color: C.error, marginBottom: 0 }}>
                     {savedReportsError}
                   </p>
                 )}

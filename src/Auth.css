@@ -141,3 +141,11 @@
         @media(max-width:900px){.dl-auth-page{grid-template-columns:minmax(0,1fr);height:auto;min-height:100vh;overflow:visible}.dl-brand-panel{display:flex;height:auto;min-height:0;max-height:none;overflow:visible;padding:28px clamp(22px,6vw,48px)}.dl-brand-content{margin:26px auto 22px}.dl-form-panel{min-height:100vh;padding:38px 24px}.dl-mobile-brand{display:flex}}
         @media(max-width:600px){.dl-brand-panel{padding:24px 20px}.dl-brand-header-label{font-size:8px}.dl-brand-content{margin:22px auto 18px}.dl-brand-content h1{font-size:clamp(36px,10vw,48px);letter-spacing:-1.7px}.dl-brand-description{font-size:14px!important}.dl-preview{padding:14px}.dl-preview-top h2{font-size:15px}.dl-sample-badge{font-size:7px}.dl-preview-stats{gap:6px}.dl-stat{padding:9px}.dl-stat strong{font-size:15px}.dl-preview-workspace{grid-template-columns:minmax(0,1fr);}.dl-preview-insight-card{display:grid;grid-template-columns:1fr;}.dl-feature-grid{grid-template-columns:minmax(0,1fr)}.dl-feature-card{padding:13px}.dl-brand-footer{align-items:flex-start;flex-direction:column;gap:5px;margin-top:20px}.dl-form-panel{min-height:100vh;padding:30px 20px}}
         @media(prefers-reduced-motion:reduce){.dl-chart span,.dl-feature-card{transition:none}}
+        .dl-brand-panel{grid-column:1;grid-row:1}
+        .dl-brand-panel:before,.dl-brand-panel:after{display:block;z-index:0;border-color:rgba(40,118,91,.12)}
+        .dl-brand-panel:before{width:520px;height:520px;right:-260px;top:12%}
+        .dl-brand-panel:after{width:390px;height:390px;right:-190px;top:22%}
+        .dl-brand-header,.dl-brand-content,.dl-brand-footer{position:relative;z-index:1}
+        .dl-form-panel{grid-column:2;grid-row:1;background:var(--color-card);border-left:1px solid var(--color-border)}
+        @media(max-width:900px){.dl-form-panel{grid-column:1;grid-row:1;min-height:100vh;border-left:0}.dl-brand-panel{grid-column:1;grid-row:2}}
+        @media(max-width:600px){.dl-feature-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.dl-feature-card{gap:8px;padding:10px}.dl-feature-icon{width:30px;height:30px;border-radius:9px}.dl-feature-icon svg{width:16px;height:16px}.dl-feature-card h3{font-size:11px}.dl-feature-card p{font-size:9px;line-height:1.4}}

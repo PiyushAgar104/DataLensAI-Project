@@ -285,24 +285,28 @@ export default function Auth({
     type,
     placeholder,
     autoComplete
-  ) => (
-    <div className="dl-field">
-      <label>{label}</label>
+  ) => {
+    const inputId = `dl-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+    return (
+      <div className="dl-field">
+        <label htmlFor={inputId}>{label}</label>
 
-      <div className="dl-input-wrap">
-        <Icon size={18} className="dl-input-icon" />
+        <div className="dl-input-wrap">
+          <Icon size={18} className="dl-input-icon" aria-hidden="true" />
 
-        <input
-          type={type}
-          value={value}
-          placeholder={placeholder}
-          onChange={(e) => setter(e.target.value)}
-          autoComplete={autoComplete}
-          required
-        />
+          <input
+            id={inputId}
+            type={type}
+            value={value}
+            placeholder={placeholder}
+            onChange={(e) => setter(e.target.value)}
+            autoComplete={autoComplete}
+            required
+          />
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <main className="dl-auth-page">
@@ -531,6 +535,7 @@ export default function Auth({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
                 className="dl-alert dl-error"
+                role="alert"
               >
                 <AlertCircle size={17} style={{ flexShrink: 0 }} />
                 <span>{error}</span>
@@ -543,6 +548,7 @@ export default function Auth({
                 initial={{ opacity: 0, y: -5 }}
                 animate={{ opacity: 1, y: 0 }}
                 className="dl-alert dl-success"
+                role="status"
               >
                 <CheckCircle2 size={17} style={{ flexShrink: 0 }} />
                 <span>{message}</span>
@@ -640,13 +646,14 @@ export default function Auth({
 
                   <div className="dl-field">
 
-                    <label>Password</label>
+                    <label htmlFor="dl-password">Password</label>
 
                     <div className="dl-input-wrap dl-password-wrap">
 
                       <Lock size={18} className="dl-input-icon" />
 
                       <input
+                        id="dl-password"
                         type={showPassword ? 'text' : 'password'}
                         placeholder="Enter your password"
                         value={password}
@@ -684,13 +691,14 @@ export default function Auth({
 
                   <div className="dl-field">
 
-                    <label>Confirm password</label>
+                    <label htmlFor="dl-confirm-password">Confirm password</label>
 
                     <div className="dl-input-wrap">
 
                       <Lock size={18} className="dl-input-icon" />
 
                       <input
+                        id="dl-confirm-password"
                         type="password"
                         placeholder="Re-enter your password"
                         value={confirmPassword}
